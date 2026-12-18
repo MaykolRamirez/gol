@@ -58,10 +58,16 @@ sucesos del mismo partido porque no son independientes.
 Un experimento para comprobar si la estadística funciona de verdad, **sin cuotas ni dinero**
 (`pipeline/tickets.py`, configuración en `tickets` de `config/leagues.yaml`):
 
-- Cada día se arman tickets de 3 jugadas, de partidos distintos, con los partidos de los
-  próximos 4 días. Hay varias estrategias: *Seguro*, *Solo goles*, *Solo resultado*,
-  *Córners y tiros* y *Lo que nadie imagina*, que elige las jugadas en que el modelo más se
-  aleja del promedio de la liga. Tickets distintos pueden repetir partido con otra jugada.
+- **Calidad antes que cantidad.** Un ticket solo lleva jugadas con probabilidad corregida
+  ≥ `leg_min_prob` (80 %). Lleva tantos partidos como quepan sin que la probabilidad de
+  acertarlo todo baje de `ticket_min_prob` (65 %), de 1 a `max_legs`. Si nada lo merece, no
+  se arma ningún ticket.
+- Cada estrategia tiene como mucho un ticket sin empezar, y dos estrategias nunca publican el
+  mismo ticket. Las estrategias son *Seguro*, *Solo goles*, *Solo resultado*, *Córners y
+  tiros* y *Lo que nadie imagina*. Esta última toma jugadas que la liga ve poco probables y el
+  modelo sí, con al menos 15 puntos por encima; tiene umbrales propios.
+- El backtest compara los tickets de 1 partido con los de varios. En los datos sintéticos, los
+  de 1 partido se ganaron el 87 % de las veces y los de 3, el 56 %.
 - Los tickets se **congelan antes de los partidos** en `data/tickets/log.jsonl`, un registro
   solo de añadido y encadenado con hashes. Cuando hay resultados se marcan como ganados,
   perdidos o anulados (partido aplazado).

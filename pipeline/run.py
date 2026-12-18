@@ -252,8 +252,12 @@ def run(
         "schema_version": SCHEMA_VERSION,
         "generated_at": generated_at,
         "disclaimer": DISCLAIMER,
-        "config": {"legs": tickets_cfg.get("legs", 3), "horizon_days": tickets_cfg.get("horizon_days", 4)},
-        "strategies": [{"id": s.id, "name": s.name, "description": s.description} for s in strategies],
+        "config": {k: v for k, v in tickets_cfg.items() if k != "strategies"},
+        "strategies": [
+            {"id": s.id, "name": s.name, "description": s.description, "leg_min_prob": s.leg_min_prob,
+             "ticket_min_prob": s.ticket_min_prob, "max_legs": s.max_legs, "max_tickets": s.max_tickets}
+            for s in strategies
+        ],
         "live": tickets_live,
         "tickets": sorted(
             resolved, key=lambda t: (min(leg["kickoff"] for leg in t["legs"]), t["strategy"]), reverse=True

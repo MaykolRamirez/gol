@@ -311,15 +311,28 @@ function renderTickets(data) {
   const bt = Object.values(data.backtest || {})[0]?.strategies || [];
   const btBy = Object.fromEntries(bt.map((s) => [s.strategy, s]));
 
+  const cfg = data.config;
   let html = `<article class="card">
     <h2>🎟️ Tickets simulados</h2>
-    <p>Un experimento para comprobar si la estadística funciona, <b>sin cuotas ni dinero</b>. Antes de cada jornada el sistema arma
-      tickets de ${data.config.legs} jugadas de partidos distintos con varias estrategias, los <b>congela</b> en un registro que no se puede
-      modificar (cadena de hashes) y, cuando se juegan los partidos, los marca como ganados o perdidos.
-      Un ticket solo se gana si aciertan <b>todas</b> sus jugadas.</p>
-    <p class="small muted">Si la estadística funciona, cada estrategia debería ganar sus tickets con la frecuencia que anuncia.
-      Si gana menos, el modelo exagera; si gana más, se queda corto. En ambos casos el sistema lo aprende y corrige los tickets siguientes.</p>
+    <p>Un experimento para comprobar si la estadística funciona, <b>sin cuotas ni dinero</b>, con una regla:
+      <b>calidad antes que cantidad</b>. Un ticket solo lleva jugadas con al menos ${pct(cfg.leg_min_prob, 0)} de probabilidad,
+      y tantos partidos como quepan sin que la probabilidad de acertarlo todo baje de ${pct(cfg.ticket_min_prob, 0)}
+      (de 1 a ${cfg.max_legs}). Si nada lo merece, no se arma ningún ticket.</p>
+    <p class="small muted">Los tickets se <b>congelan</b> antes de los partidos en un registro que no se puede modificar (cadena de hashes)
+      y, cuando se juegan, se marcan como ganados o perdidos; un ticket solo se gana si aciertan <b>todas</b> sus jugadas.
+      Si la estadística funciona, cada estrategia debería ganar con la frecuencia que anuncia. Si no, el sistema lo aprende y corrige los siguientes.</p>
   </article>`;
+
+  // ¿1 partido bien analizado o varios?
+  const legsRows = Object.values(data.backtest || {})[0]?.by_legs || [];
+  if (legsRows.length) {
+    html += `<article class="card"><h3>¿Un partido bien analizado o varios?</h3>
+      <p class="small muted">Tickets del backtest según cuántos partidos llevaban. Cada partido extra es una oportunidad más de fallar.</p>
+      <table class="mini"><thead><tr><th>Partidos</th><th>Tickets</th><th>Ganados</th><th>Anunciaba</th><th></th></tr></thead><tbody>
+      ${legsRows.map((r) => `<tr><td><b>${r.legs}</b></td><td>${r.tickets}</td><td><b>${pct(r.win_rate, 0)}</b> <span class="muted small">(${r.won})</span></td>
+        <td class="muted">${pct(r.expected, 0)}</td><td style="width:40%">${calibBar(r.win_rate, r.expected)}</td></tr>`).join("")}
+      </tbody></table></article>`;
+  }
 
   // marcador por estrategia
   html += `<div class="strategies">${data.strategies.map((s) => {
@@ -329,15 +342,18 @@ function renderTickets(data) {
     return `<article class="card strat">
       <h3>${esc(s.name)}</h3>
       <p class="small muted">${esc(s.description)}</p>
+      ${s.leg_min_prob !== cfg.leg_min_prob || s.ticket_min_prob !== cfg.ticket_min_prob
+        ? `<p class="small muted">Jugadas ≥ ${pct(s.leg_min_prob, 0)} · ticket ≥ ${pct(s.ticket_min_prob, 0)}</p>` : ""}
       <div class="strat-row"><span class="muted small">Reales</span>
         ${done ? `<b>${l.won} ganados · ${l.lost} perdidos</b> <span class="muted small">(${pct(l.win_rate, 0)}; anunciaba ${pct(l.expected, 0)})</span>`
                : `<span class="muted">aún sin resultados</span>`}
-        ${l?.pending ? `<span class="small">⏳ ${l.pending} pendientes</span>` : ""}
+        ${l?.pending ? `<span class="small">⏳ ${l.pending} ${l.pending === 1 ? "pendiente" : "pendientes"}</span>` : ""}
       </div>
       ${b ? `<div class="strat-row"><span class="muted small">Backtest</span>
         <b>${b.won} de ${b.tickets}</b> <span class="small">(${pct(b.win_rate, 1)}; anunciaba ${pct(b.expected, 1)})</span></div>
         ${calibBar(b.win_rate, b.expected)}
-        <div class="small muted">Jugadas sueltas acertadas: ${pct(b.legs_hit_rate, 0)} · peor racha: ${b.streak_max_lost} perdidos seguidos · mejor: ${b.streak_max_won} ganados</div>` : ""}
+        <div class="small muted">${b.avg_legs.toLocaleString("es")} partidos por ticket de media · encontró ticket en el ${pct(b.weeks_with_ticket, 0)} de las semanas ·
+          jugadas acertadas: ${pct(b.legs_hit_rate, 0)} · peor racha: ${b.streak_max_lost} perdidos seguidos · mejor: ${b.streak_max_won} ganados</div>` : ""}
     </article>`;
   }).join("")}</div>`;
 
@@ -401,7 +417,7 @@ function ticketCard(t, names) {
     <div class="ticket-head">
       <span class="badge-status ${s.cls}">${s.icon} ${s.text}</span>
       <b>${esc(names[t.strategy] || t.strategy)}</b>
-      <span class="muted small">${when}</span>
+      <span class="muted small">${when} · ${t.legs.length} ${t.legs.length === 1 ? "partido" : "partidos"}</span>
       <span class="ticket-prob" title="Probabilidad de acertar las ${t.legs.length} jugadas">${pct(t.prob, 0)}</span>
     </div>
     ${t.legs.map((l) => {

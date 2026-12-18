@@ -56,11 +56,15 @@ model:
     top_n: 10         # tamaño del top
 
   # Tickets simulados (ver pipeline/tickets.py). Sin cuotas ni dinero: son experimentos para
-  # comprobar si la estadística acierta lo que anuncia. Cada jugada de un ticket es de un
-  # partido distinto; tickets distintos pueden repetir partido con otra jugada.
+  # comprobar si la estadística acierta lo que anuncia. Calidad antes que cantidad: un ticket
+  # lleva de 1 a max_legs partidos, solo los que quepan sin bajar de ticket_min_prob, y si no
+  # hay jugadas que lo merezcan no se arma ninguno. Cada estrategia puede afinar estos valores.
   tickets:
-    legs: 3
-    horizon_days: 4   # se arman con los partidos que empiezan en los próximos 4 días
+    horizon_days: 4        # partidos que empiezan en los próximos 4 días
+    leg_min_prob: 0.80     # calidad mínima de cada jugada (probabilidad ya corregida)
+    ticket_min_prob: 0.65  # probabilidad mínima de acertar el ticket completo
+    max_legs: 4
+    max_tickets: 1         # tickets sin empezar por estrategia (el 2.º sería con lo que sobra)
     strategies:
       - id: seguro
         name: Seguro
@@ -79,8 +83,11 @@ model:
         groups: [corners, shots, shots_on_target]
       - id: sorpresa
         name: Lo que nadie imagina
-        description: Las jugadas en que el modelo más se aleja del promedio de la liga
+        description: Jugadas que la liga ve poco probables y el modelo sí (al menos 15 puntos por encima)
         sort: lift
+        min_lift: 0.15
+        leg_min_prob: 0.70
+        ticket_min_prob: 0.55
   elo:
     k: 20
     home_adv: 60

@@ -114,26 +114,33 @@ def test_tickets(outputs):
     _, data, root = outputs
     t = data["tickets"]
     tickets = t["tickets"]
-    assert tickets, "debería haber tickets simulados para los próximos días"
+    assert tickets, "debería haber algún ticket de calidad para los próximos días"
+    strat = {s["id"]: s for s in t["strategies"]}
     for tk in tickets:
-        assert len(tk["legs"]) == t["config"]["legs"]
+        s = strat[tk["strategy"]]
+        assert 1 <= len(tk["legs"]) <= s["max_legs"]
         assert len({leg["match_id"] for leg in tk["legs"]}) == len(tk["legs"])  # partidos distintos
         assert tk["status"] == "pending"  # aún no se juegan
-        assert abs(tk["prob"] - tk["legs"][0]["prob"] * tk["legs"][1]["prob"] * tk["legs"][2]["prob"]) < 1e-3
-    # una misma estrategia no repite partido entre sus tickets
+        assert tk["prob"] >= s["ticket_min_prob"] - 1e-3
+        assert all(leg["prob"] >= s["leg_min_prob"] for leg in tk["legs"])
     for s in t["strategies"]:
-        ms = [leg["match_id"] for tk in tickets if tk["strategy"] == s["id"] for leg in tk["legs"]]
-        assert len(ms) == len(set(ms))
+        mine = [tk for tk in tickets if tk["strategy"] == s["id"]]
+        assert len(mine) <= s["max_tickets"]
+        ms = [leg["match_id"] for tk in mine for leg in tk["legs"]]
+        assert len(ms) == len(set(ms))  # una estrategia no repite partido
+    sigs = [frozenset((leg["match_id"], leg["key"]) for leg in tk["legs"]) for tk in tickets]
+    assert len(sigs) == len(set(sigs))  # ningún ticket repetido entre estrategias
     log = read_log(root / "data" / "tickets" / "log.jsonl")
     assert len(log) == len(tickets) and verify_chain(log)
 
     # backtest: los tickets se ganan con la frecuencia anunciada (modelo bien especificado)
-    bt = t["backtest"]["E0"]["strategies"]
-    assert {s["strategy"] for s in bt} >= {"seguro", "goles", "resultado"}
-    for s in bt:
-        assert s["tickets"] >= 30
+    bt = t["backtest"]["E0"]
+    assert {s["strategy"] for s in bt["strategies"]} >= {"seguro", "goles", "resultado"}
+    for s in bt["strategies"]:
+        assert s["tickets"] >= 20
         se = (s["expected"] * (1 - s["expected"]) / s["tickets"]) ** 0.5
         assert abs(s["win_rate"] - s["expected"]) < 4 * se + 0.03, s
+    assert sum(r["tickets"] for r in bt["by_legs"]) == sum(s["tickets"] for s in bt["strategies"])
     assert any("backtest" in r for r in t["learning"])
 
 
