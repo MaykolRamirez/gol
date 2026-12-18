@@ -32,7 +32,7 @@ jobs:
 
       # Datos crudos: no se suben al repo (licencias), se guardan en la caché de Actions.
       - name: Restaurar caché de datos
-        uses: actions/cache@v4
+        uses: actions/cache@v6
         with:
           path: data/raw
           key: raw-${{ github.run_id }}
