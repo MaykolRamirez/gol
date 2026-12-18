@@ -1,0 +1,84 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Gol · Pronósticos de fútbol con probabilidades</title>
+  <meta name="description" content="Probabilidades calibradas para partidos de fútbol (Elo + Dixon-Coles). Proyecto educativo.">
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <header class="top">
+    <div class="wrap">
+      <h1>⚽ Gol <span class="sub">pronósticos con probabilidades</span></h1>
+      <nav id="tabs" role="tablist">
+        <button role="tab" data-view="partidos" aria-selected="true">Próximos partidos</button>
+        <button role="tab" data-view="rendimiento">Rendimiento del modelo</button>
+        <button role="tab" data-view="equipos">Equipos</button>
+        <button role="tab" data-view="acerca">Cómo funciona</button>
+      </nav>
+    </div>
+  </header>
+
+  <main class="wrap">
+    <p class="disclaimer" id="disclaimer">Proyecto educativo/estadístico. No es asesoría de apuestas.</p>
+    <p class="meta" id="meta">Cargando…</p>
+
+    <section id="partidos" class="view">
+      <div class="filters">
+        <label>Liga <select id="f-league"><option value="">Todas</option></select></label>
+      </div>
+      <div id="matches"></div>
+    </section>
+
+    <section id="rendimiento" class="view" hidden>
+      <div id="performance"></div>
+    </section>
+
+    <section id="equipos" class="view" hidden>
+      <div class="filters">
+        <label>Equipo <select id="f-team"></select></label>
+      </div>
+      <div id="team-list"></div>
+      <div id="team-detail"></div>
+    </section>
+
+    <section id="acerca" class="view" hidden>
+      <article class="card prose">
+        <h2>Cómo funciona</h2>
+        <p>Cada día, un flujo de <strong>GitHub Actions</strong> descarga los resultados y los próximos
+          partidos de <a href="https://www.football-data.co.uk/" rel="noopener">football-data.co.uk</a>,
+          recalcula los modelos y publica estos datos en GitHub Pages. No hay servidor.</p>
+        <h3>Los modelos</h3>
+        <ul>
+          <li><strong>Elo</strong>: un rating por equipo que sube o baja después de cada partido según
+            el resultado esperado, con ventaja de local y más peso a las goleadas.</li>
+          <li><strong>Dixon-Coles</strong> (el modelo publicado): estima la fuerza de ataque y defensa de
+            cada equipo con un modelo de Poisson corregido para marcadores bajos. Los partidos recientes
+            pesan más. De ahí sale la probabilidad de cada marcador y, sumando, 1X2, más/menos de 2.5 goles
+            y ambos anotan.</li>
+        </ul>
+        <h3>Honestidad</h3>
+        <p>El objetivo no es "acertar el ganador" sino dar probabilidades <em>bien calibradas</em>:
+          cuando el modelo dice 60&nbsp;%, debería ocurrir cerca del 60&nbsp;% de las veces. En
+          <em>Rendimiento</em> se compara contra un modelo ingenuo, contra Elo solo y contra las cuotas de
+          las casas de apuestas, que suelen ser el rival más difícil.</p>
+        <p>Cada predicción se guarda <strong>antes</strong> del partido en un registro encadenado con
+          hashes (<code>data/predictions/log.jsonl</code>), así que no se puede corregir a posteriori sin
+          que se note.</p>
+        <h3>Limitaciones</h3>
+        <ul>
+          <li>No conoce lesiones, alineaciones ni partidos de copa (solo partidos de liga).</li>
+          <li>Los equipos recién ascendidos arrancan con una estimación aproximada.</li>
+          <li>El fútbol tiene mucho azar: incluso un modelo excelente falla a menudo.</li>
+        </ul>
+      </article>
+    </section>
+  </main>
+
+  <footer class="wrap foot">
+    Código abierto (MIT) · Datos: football-data.co.uk · Horarios en hora de Lima (UTC−5)
+  </footer>
+  <script src="app.js" type="module"></script>
+</body>
+</html>

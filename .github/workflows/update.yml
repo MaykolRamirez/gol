@@ -1,0 +1,77 @@
+name: Actualizar pronósticos
+
+on:
+  schedule:
+    # 11:00 UTC = 06:00 en Lima. GitHub puede retrasar el cron unos minutos.
+    - cron: "0 11 * * *"
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: ["pipeline/**", "web/**", "config/**", ".github/workflows/update.yml"]
+
+# Nunca dos ejecuciones a la vez (evita conflictos al hacer commit del registro).
+concurrency:
+  group: update-predictions
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write # commit del registro de predicciones
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: astral-sh/setup-uv@v6
+        with:
+          enable-cache: true
+          python-version: "3.12"
+
+      # Datos crudos: no se suben al repo (licencias), se guardan en la caché de Actions.
+      - name: Restaurar caché de datos
+        uses: actions/cache@v4
+        with:
+          path: data/raw
+          key: raw-${{ github.run_id }}
+          restore-keys: raw-
+
+      - name: Instalar dependencias
+        run: uv sync
+
+      - name: Ejecutar pipeline
+        run: uv run python -m pipeline.run
+
+      - name: Guardar registro de predicciones
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add data/predictions
+          if git diff --cached --quiet; then
+            echo "Sin predicciones nuevas" >> "$GITHUB_STEP_SUMMARY"
+          else
+            git commit -m "Predicciones $(date -u +%Y-%m-%dT%H:%MZ)"
+            git pull --rebase
+            git push
+          fi
+
+      - uses: actions/configure-pages@v5
+
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: web
+
+  deploy:
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - id: deployment
+        uses: actions/deploy-pages@v4

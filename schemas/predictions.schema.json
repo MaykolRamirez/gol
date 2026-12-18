@@ -1,0 +1,59 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "predictions.json",
+  "type": "object",
+  "required": ["schema_version", "generated_at", "model_version", "disclaimer", "leagues", "matches"],
+  "properties": {
+    "schema_version": { "const": 1 },
+    "generated_at": { "type": "string" },
+    "model_version": { "type": "string" },
+    "disclaimer": { "type": "string" },
+    "leagues": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["id", "name"],
+        "properties": { "id": { "type": "string" }, "name": { "type": "string" }, "country": { "type": "string" } }
+      }
+    },
+    "matches": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["id", "league", "kickoff", "home", "away", "probs", "expected_goals", "top_scores", "over_2_5", "btts", "key_factors"],
+        "properties": {
+          "id": { "type": "string", "pattern": "^[A-Z0-9]+-\\d{4}-\\d{2}-\\d{2}-[a-z0-9-]+$" },
+          "league": { "type": "string" },
+          "league_name": { "type": "string" },
+          "kickoff": { "type": "string" },
+          "home": { "type": "string" },
+          "away": { "type": "string" },
+          "probs": { "$ref": "#/$defs/probs" },
+          "market": { "oneOf": [{ "type": "null" }, { "$ref": "#/$defs/probs" }] },
+          "expected_goals": {
+            "type": "object",
+            "required": ["home", "away"],
+            "properties": { "home": { "type": "number", "minimum": 0 }, "away": { "type": "number", "minimum": 0 } }
+          },
+          "top_scores": {
+            "type": "array",
+            "items": { "type": "array", "prefixItems": [{ "type": "string" }, { "$ref": "#/$defs/p" }], "minItems": 2, "maxItems": 2 }
+          },
+          "over_2_5": { "$ref": "#/$defs/p" },
+          "btts": { "$ref": "#/$defs/p" },
+          "elo": { "type": "object" },
+          "key_factors": { "type": "array", "items": { "type": "string" } },
+          "notes": { "type": "array", "items": { "type": "string" } }
+        }
+      }
+    }
+  },
+  "$defs": {
+    "p": { "type": "number", "minimum": 0, "maximum": 1 },
+    "probs": {
+      "type": "object",
+      "required": ["home", "draw", "away"],
+      "properties": { "home": { "$ref": "#/$defs/p" }, "draw": { "$ref": "#/$defs/p" }, "away": { "$ref": "#/$defs/p" } }
+    }
+  }
+}

@@ -1,0 +1,12 @@
+# Entorno
+.venv/
+__pycache__/
+*.pyc
+.pytest_cache/
+.ruff_cache/
+
+# Datos crudos de terceros: no se redistribuyen (ver README, "Datos y licencias")
+data/raw/
+
+# JSON generados para la web: se crean en GitHub Actions al desplegar
+web/data/

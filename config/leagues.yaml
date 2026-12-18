@@ -1,0 +1,38 @@
+# Ligas que procesa el pipeline.
+# Para agregar una liga de football-data.co.uk basta con añadir un bloque nuevo
+# (por ejemplo SP1 = LaLiga, I1 = Serie A, D1 = Bundesliga, F1 = Ligue 1)
+# e incluir su id en `active`.
+
+active: [E0]
+
+leagues:
+  E0:
+    name: Premier League
+    country: Inglaterra
+    source: football_data_couk
+    code: E0                 # código del archivo CSV en football-data.co.uk
+    first_season: 2014       # año de inicio de la primera temporada a descargar (2014/15)
+    timezone: Europe/London  # zona horaria de las columnas Date/Time del CSV
+    backtest_seasons: 3      # temporadas completas evaluadas + la temporada en curso
+
+  SP1:
+    name: LaLiga
+    country: España
+    source: football_data_couk
+    code: SP1
+    first_season: 2014
+    timezone: Europe/London
+    backtest_seasons: 3
+
+model:
+  dixon_coles:
+    xi: 0.0019          # decaimiento temporal por día (peso = exp(-xi * días))
+    window_days: 1100   # solo se usan partidos de los últimos ~3 años
+    max_goals: 10
+    ridge: 0.5          # regularización L2 de ataque/defensa (encoge equipos con pocos datos)
+  elo:
+    k: 20
+    home_adv: 60
+    initial: 1500
+    season_regress: 0.25   # fracción que cada rating vuelve a la media entre temporadas
+    promoted_default_offset: -80  # rating de un ascendido sin referencia: media + offset

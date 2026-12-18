@@ -1,0 +1,159 @@
+"""Orquestador del pipeline completo.
+
+Uso:
+    python -m pipeline.run            # descarga, evalúa, predice y exporta
+    python -m pipeline.run --offline  # solo usa los datos en caché (data/raw)
+    python -m pipeline.run --no-log   # no añade predicciones al registro (pruebas locales)
+
+Orden: fetch → clean → elo → evaluate (backtest + predicciones publicadas)
+       → train (Dixon-Coles con todos los datos) → predict → registrar → export
+"""
+
+from __future__ import annotations
+
+import argparse
+import logging
+import sys
+from datetime import UTC, datetime
+from pathlib import Path
+
+import pandas as pd
+
+from . import MODEL_VERSION, evaluate, fetch
+from .clean import build_fixtures, build_results
+from .config import Settings, load_settings, season_start_year
+from .export import DISCLAIMER, SCHEMA_VERSION, teams_payload, write_json
+from .models.dixon_coles import DixonColes
+from .models.elo import EloConfig, run_elo
+from .predict import predict_fixtures
+from .prediction_log import append_predictions, read_log, verify_chain
+from .report import RunReport
+
+
+def run(
+    settings: Settings,
+    now: datetime | None = None,
+    offline: bool = False,
+    write_log: bool = True,
+    report: RunReport | None = None,
+) -> RunReport:
+    report = report or RunReport()
+    now = now or datetime.now(UTC)
+    now_ts = pd.Timestamp(now)
+    generated_at = now_ts.strftime("%Y-%m-%dT%H:%M:%SZ")
+    elo_cfg = EloConfig(**settings.model["elo"])
+    dc_cfg = settings.model["dixon_coles"]
+
+    fixtures_text: dict[str, str | None] = {}
+    all_predictions: list[dict] = []
+    all_results: list[pd.DataFrame] = []
+    teams: list[dict] = []
+    perf_leagues: list[dict] = []
+    leagues_meta: list[dict] = []
+
+    for league in settings.leagues:
+        raw = fetch.fetch_league(settings, league, report, now=now, offline=offline)
+        results = build_results(raw, league, settings.aliases, report)
+        if len(results) < 500:
+            report.warn(f"{league.id}: solo {len(results)} partidos; se omite la liga")
+            continue
+        report.info(f"{league.name}: {len(results)} partidos históricos "
+                    f"({results['season'].min()}–{results['season'].max()})")
+
+        elo_pre, elo_ratings, elo_hist = run_elo(results, elo_cfg)
+
+        current = season_start_year(now)
+        test_seasons = list(range(current - league.backtest_seasons, current + 1))
+        bt = evaluate.walk_forward(results, elo_pre, dc_cfg, test_seasons)
+        perf = evaluate.performance(bt)
+        perf_leagues.append({"league": league.id, "league_name": league.name, **perf})
+        if perf["overall"]:
+            o = perf["overall"]
+            line = ", ".join(f"{m}: {v['log_loss']}" for m, v in o.items())
+            report.info(f"{league.name} backtest ({perf['n_matches']} partidos) log loss → {line}")
+
+        dc = DixonColes.fit(
+            results, now_ts, xi=dc_cfg["xi"], window_days=dc_cfg["window_days"],
+            ridge=dc_cfg["ridge"], max_goals=dc_cfg["max_goals"],
+        )
+
+        if league.source not in fixtures_text:
+            fixtures_text[league.source] = fetch.fetch_fixtures(
+                settings, league.source, report, offline=offline
+            )
+        fixtures = build_fixtures(fixtures_text[league.source], league, settings.aliases, now_ts)
+        fixtures = fixtures[fixtures["kickoff"] <= now_ts + pd.Timedelta(days=14)]
+        preds = predict_fixtures(fixtures, results, dc, elo_ratings, elo_cfg, league.name)
+        report.info(f"{league.name}: {len(preds)} próximos partidos pronosticados")
+        all_predictions += preds
+        all_results.append(results)
+        teams += teams_payload(league.id, results, elo_ratings, elo_hist, dc, now_ts)
+        leagues_meta.append({"id": league.id, "name": league.name, "country": league.country})
+
+    # ---------------------------------------------------- registro y predicciones publicadas
+    log_path = settings.paths.predictions_log
+    if write_log and all_predictions:
+        n = append_predictions(log_path, all_predictions, generated_at, MODEL_VERSION)
+        report.info(f"Registro de predicciones: {n} líneas nuevas")
+    log = read_log(log_path)
+    if log and not verify_chain(log):
+        report.warn("¡La cadena de hashes del registro de predicciones NO verifica!")
+    results_all = pd.concat(all_results, ignore_index=True) if all_results else pd.DataFrame(
+        columns=["match_id", "hg", "ag"]
+    )
+    live = evaluate.live_performance(log, results_all)
+
+    # ---------------------------------------------------- exportación
+    out = settings.paths.web_data
+    write_json(out / "predictions.json", {
+        "schema_version": SCHEMA_VERSION,
+        "generated_at": generated_at,
+        "model_version": MODEL_VERSION,
+        "disclaimer": DISCLAIMER,
+        "leagues": leagues_meta,
+        "matches": sorted(all_predictions, key=lambda p: p["kickoff"]),
+    })
+    write_json(out / "performance.json", {
+        "schema_version": SCHEMA_VERSION,
+        "generated_at": generated_at,
+        "model_version": MODEL_VERSION,
+        "leagues": perf_leagues,
+        "live": live,
+    })
+    write_json(out / "teams.json", {
+        "schema_version": SCHEMA_VERSION,
+        "generated_at": generated_at,
+        "teams": teams,
+    })
+    write_json(out / "status.json", {
+        "generated_at": generated_at,
+        "warnings": report.warnings,
+    })
+    report.info(f"JSON exportados en {out}")
+    return report
+
+
+def main(argv: list[str] | None = None) -> int:
+    parser = argparse.ArgumentParser(
+        description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter
+    )
+    parser.add_argument("--offline", action="store_true", help="usar solo datos en caché")
+    parser.add_argument("--no-log", action="store_true", help="no escribir en el registro de predicciones")
+    parser.add_argument("--root", type=Path, default=None, help="raíz del proyecto (tests)")
+    args = parser.parse_args(argv)
+
+    logging.basicConfig(level=logging.INFO, format="%(levelname)s %(message)s")
+    report = RunReport()
+    try:
+        run(load_settings(args.root), offline=args.offline, write_log=not args.no_log, report=report)
+    except Exception as exc:
+        report.warn(f"El pipeline falló: {exc!r}")
+        report.write_github_summary()
+        raise
+    report.write_github_summary()
+    print(report.to_markdown())
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())
