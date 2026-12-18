@@ -43,6 +43,34 @@ def _odds(lam: float, mu: float, margin: float = 1.05) -> tuple[float, float, fl
     return tuple(round(1 / (x * margin), 2) for x in p)  # type: ignore[return-value]
 
 
+def _p_le2(m: float) -> float:
+    from scipy.stats import poisson
+
+    return float(poisson.cdf(2, m))
+
+
+def _nb(rng: np.random.Generator, mean: float, r: float) -> int:
+    return int(rng.negative_binomial(r, r / (r + mean)))
+
+
+def _stats(rng, strengths, h, a, fthg, ftag) -> dict:
+    """Córners y tiros ligados a la fuerza de ataque; tarjetas con sobredispersión."""
+    ah, dh = strengths[h]
+    aa, da = strengths[a]
+    hs = _nb(rng, np.exp(2.55 + 0.1 + 0.8 * ah + 0.8 * da), 12)
+    as_ = _nb(rng, np.exp(2.55 + 0.8 * aa + 0.8 * dh), 12)
+    return {
+        "HTHG": int(rng.binomial(fthg, 0.45)), "HTAG": int(rng.binomial(ftag, 0.45)),
+        "HS": hs, "AS": as_,
+        "HST": int(rng.binomial(hs, 0.34)), "AST": int(rng.binomial(as_, 0.34)),
+        "HC": _nb(rng, np.exp(1.65 + 0.1 + 0.9 * ah + 0.9 * da), 8),
+        "AC": _nb(rng, np.exp(1.65 + 0.9 * aa + 0.9 * dh), 8),
+        "HY": _nb(rng, 1.7, 6), "AY": _nb(rng, 1.95, 6),
+        "HR": int(rng.random() < 0.05), "AR": int(rng.random() < 0.06),
+        "Referee": f"Ref {rng.integers(1, 20)}",
+    }
+
+
 def generate(
     root: Path, first_season: int, now: datetime, code: str = "E0", home: float = 0.25, seed: int = 1
 ) -> None:
@@ -70,8 +98,16 @@ def generate(
                     "B365H": oh, "B365D": od, "B365A": oa,
                 }
                 if day < now.replace(tzinfo=None) - timedelta(hours=3):
-                    row.update(FTHG=int(rng.poisson(lam)), FTAG=int(rng.poisson(mu)),
-                               PSCH=oh, PSCD=od, PSCA=oa)
+                    fthg, ftag = int(rng.poisson(lam)), int(rng.poisson(mu))
+                    p_over = 1 - _p_le2(lam + mu)
+                    row.update(
+                        FTHG=fthg, FTAG=ftag, PSCH=oh, PSCD=od, PSCA=oa,
+                        **{
+                            "PC>2.5": round(1 / (p_over * 1.03), 2),
+                            "PC<2.5": round(1 / ((1 - p_over) * 1.03), 2),
+                        },
+                        **_stats(rng, strengths, h, a, fthg, ftag),
+                    )
                     rows.append(row)
                 elif day < now.replace(tzinfo=None) + timedelta(days=15):
                     fixtures_rows.append(row)

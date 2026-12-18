@@ -23,6 +23,7 @@ from . import MODEL_VERSION, evaluate, fetch
 from .clean import build_fixtures, build_results
 from .config import Settings, load_settings, season_start_year
 from .export import DISCLAIMER, SCHEMA_VERSION, teams_payload, write_json
+from .models.counts import TeamCountModel
 from .models.dixon_coles import DixonColes
 from .models.elo import EloConfig, run_elo
 from .predict import predict_fixtures
@@ -43,6 +44,8 @@ def run(
     generated_at = now_ts.strftime("%Y-%m-%dT%H:%M:%SZ")
     elo_cfg = EloConfig(**settings.model["elo"])
     dc_cfg = settings.model["dixon_coles"]
+    stats_cfg = settings.model.get("stats", {})
+    stats_markets = stats_cfg.get("markets", {})
 
     fixtures_text: dict[str, str | None] = {}
     all_predictions: list[dict] = []
@@ -64,18 +67,33 @@ def run(
 
         current = season_start_year(now)
         test_seasons = list(range(current - league.backtest_seasons, current + 1))
-        bt = evaluate.walk_forward(results, elo_pre, dc_cfg, test_seasons)
+        bt = evaluate.walk_forward(results, elo_pre, dc_cfg, test_seasons, stats_cfg)
         perf = evaluate.performance(bt)
+        perf["markets"] = evaluate.market_performance(bt, stats_cfg)
         perf_leagues.append({"league": league.id, "league_name": league.name, **perf})
         if perf["overall"]:
             o = perf["overall"]
             line = ", ".join(f"{m}: {v['log_loss']}" for m, v in o.items())
             report.info(f"{league.name} backtest ({perf['n_matches']} partidos) log loss → {line}")
+        for mk in perf["markets"]:
+            b_model, b_naive = mk["over"]["model"]["brier"], mk["over"]["naive"]["brier"]
+            report.info(f"{league.name} · {mk['label']} más de {mk['line']}: Brier modelo {b_model} "
+                        f"vs ingenuo {b_naive} ({mk['n']} partidos)")
 
         dc = DixonColes.fit(
             results, now_ts, xi=dc_cfg["xi"], window_days=dc_cfg["window_days"],
             ridge=dc_cfg["ridge"], max_goals=dc_cfg["max_goals"],
         )
+        stat_models = {
+            key: TeamCountModel.fit(
+                key, results, cfg["home"], cfg["away"], now_ts, xi=dc_cfg["xi"],
+                window_days=dc_cfg["window_days"], ridge=stats_cfg.get("ridge", 1.0),
+            )
+            for key, cfg in stats_markets.items()
+        }
+        missing = [k for k, v in stat_models.items() if v is None]
+        if missing:
+            report.warn(f"{league.id}: sin datos suficientes para {', '.join(missing)}")
 
         if league.source not in fixtures_text:
             fixtures_text[league.source] = fetch.fetch_fixtures(
@@ -83,11 +101,19 @@ def run(
             )
         fixtures = build_fixtures(fixtures_text[league.source], league, settings.aliases, now_ts)
         fixtures = fixtures[fixtures["kickoff"] <= now_ts + pd.Timedelta(days=14)]
-        preds = predict_fixtures(fixtures, results, dc, elo_ratings, elo_cfg, league.name)
+        preds = predict_fixtures(
+            fixtures, results, dc, elo_ratings, elo_cfg, league.name,
+            stat_models=stat_models, stat_labels={k: c["label"] for k, c in stats_markets.items()},
+        )
+        reliability = evaluate.market_reliability(perf["markets"])
+        for p in preds:
+            for key, block in p["stats"].items():
+                block["reliability"] = reliability.get(key)
+            p["goals"]["reliability"] = reliability.get("goals")
         report.info(f"{league.name}: {len(preds)} próximos partidos pronosticados")
         all_predictions += preds
         all_results.append(results)
-        teams += teams_payload(league.id, results, elo_ratings, elo_hist, dc, now_ts)
+        teams += teams_payload(league.id, results, elo_ratings, elo_hist, dc, now_ts, stats_markets)
         leagues_meta.append({"id": league.id, "name": league.name, "country": league.country})
 
     # ---------------------------------------------------- registro y predicciones publicadas

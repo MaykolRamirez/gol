@@ -11,6 +11,24 @@ El objetivo no es "adivinar el ganador", sino dar **probabilidades bien calibrad
 modelo dice 60 %, debería ocurrir cerca del 60 % de las veces. La web muestra el rendimiento real
 del modelo frente a tres puntos de comparación: un modelo ingenuo, uno basado solo en Elo y las cuotas de las casas de apuestas.
 
+## Qué pronostica
+
+| Mercado | Modelo | Qué muestra |
+|---|---|---|
+| Resultado (1X2), doble oportunidad, empate no válido | Dixon-Coles | Probabilidades frente a las de las casas de apuestas |
+| Goles | Matriz de marcadores de Dixon-Coles | Distribución del total (0 a 6+), más/menos de 0.5 a 4.5, goles por equipo, ambos anotan, portería a cero, gana sin recibir gol, gana por 2+ y marcadores más probables |
+| Córners, tarjetas amarillas, tiros, tiros a puerta | Modelo de conteo por equipo (binomial negativa) | Esperados por equipo, rango del 80 %, más/menos en 5 líneas y quién tendrá más |
+| Primer tiempo | Modelo de conteo sobre goles al descanso | Resultado al descanso, gol en el 1.er tiempo, más/menos |
+
+Cada mercado lleva una etiqueta **fiable / ≈ promedio / poco fiable** según el backtest: indica si el
+modelo le gana o no al promedio de la liga en ese mercado. Córners y tarjetas tienen mucho más
+azar que los goles, y la web lo dice en lugar de esconderlo.
+
+El modelo de conteo (`pipeline/models/counts.py`) estima cuánto **genera** y cuánto **concede**
+cada equipo en cada estadística, con más peso a lo reciente, y mide la sobredispersión: córners y
+tarjetas varían más de lo que predice una Poisson. Para añadir otra estadística basta con agregarla
+en `model.stats.markets` de `config/leagues.yaml`.
+
 ## Cómo funciona
 
 ```
@@ -97,6 +115,8 @@ adaptador nuevo en `pipeline/sources/`.
 - `fixtures.csv` de football-data.co.uk se actualiza un par de veces por semana; un partido
   reprogramado puede tardar en aparecer.
 - Los ascendidos arrancan con una estimación aproximada (el nivel de los equipos más débiles).
+- En córners, tarjetas y tiros, el local y el visitante se modelan como independientes, y no se
+  tiene en cuenta al árbitro (que influye mucho en las tarjetas) porque `fixtures.csv` no lo trae.
 - El modelo no usa xG todavía (ver hoja de ruta).
 
 ## Datos y licencias

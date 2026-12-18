@@ -5,9 +5,37 @@ from __future__ import annotations
 import pandas as pd
 
 from . import features
-from .markets import btts_prob, implied_probs, outcome_probs, over_prob, top_scores
+from .markets import (
+    btts_prob,
+    count_markets,
+    goal_markets,
+    half_time_markets,
+    implied_probs,
+    implied_two_way,
+    outcome_probs,
+    over_prob,
+    top_scores,
+)
+from .models.counts import TeamCountModel
 from .models.dixon_coles import DixonColes
 from .models.elo import EloConfig
+
+
+def stat_predictions(
+    home: str, away: str, stat_models: dict[str, TeamCountModel | None], labels: dict[str, str]
+) -> dict:
+    """Mercados de estadísticas (córners, tarjetas, tiros, 1.er tiempo) de un partido."""
+    out = {}
+    for key, model in stat_models.items():
+        if model is None:
+            continue
+        ph, pa, total = model.distributions(home, away)
+        mh, ma = model.expected(home, away)
+        block = {"label": labels[key], **count_markets(ph, pa, total, mh, ma)}
+        if key == "first_half_goals":
+            block["half_time"] = half_time_markets(ph, pa)
+        out[key] = block
+    return out
 
 
 def predict_fixtures(
@@ -17,17 +45,22 @@ def predict_fixtures(
     elo: dict[str, float],
     elo_cfg: EloConfig,
     league_name: str,
+    stat_models: dict[str, TeamCountModel | None] | None = None,
+    stat_labels: dict[str, str] | None = None,
 ) -> list[dict]:
+    stat_models = stat_models or {}
     out = []
     for row in fixtures.itertuples():
         matrix = dc.score_matrix(row.home, row.away)
         p = [float(v) for v in outcome_probs(matrix)]
         lam, mu = dc.expected_goals(row.home, row.away)
         market = implied_probs(row.odds_h, row.odds_d, row.odds_a)
+        market_ou = implied_two_way(row.odds_over25, row.odds_under25)
         notes = [
             f"{t} no tiene historial reciente en la liga: se asume el nivel de un ascendido."
             for t in (row.home, row.away) if not dc.is_known(t)
         ]
+        stats = stat_predictions(row.home, row.away, stat_models, stat_labels or {})
         out.append({
             "id": row.match_id,
             "league": row.league,
@@ -48,9 +81,28 @@ def predict_fixtures(
                 "home": round(market[0], 4), "draw": round(market[1], 4),
                 "away": round(market[2], 4),
             },
-            "key_factors": key_factors(row.home, row.away, row.kickoff, results, elo, elo_cfg),
+            "market_over_2_5": None if market_ou is None else round(market_ou, 4),
+            "goals": goal_markets(matrix),
+            "stats": stats,
+            "key_factors": key_factors(row.home, row.away, row.kickoff, results, elo, elo_cfg)
+            + stat_factors(row.home, row.away, stats),
             "notes": notes,
         })
+    return out
+
+
+def stat_factors(home: str, away: str, stats: dict) -> list[str]:
+    """Frases sobre las estadísticas solo cuando un equipo destaca claramente."""
+    out = []
+    c = stats.get("corners")
+    if c:
+        eh, ea = c["expected"]["home"], c["expected"]["away"]
+        if max(eh, ea) >= 1.6 * min(eh, ea):
+            team = home if eh > ea else away
+            out.append(f"{team} debería sacar más córners ({max(eh, ea):.1f} vs {min(eh, ea):.1f})")
+    y = stats.get("yellow_cards")
+    if y and y["expected"]["total"] >= 4.8:
+        out.append(f"Partido con tendencia a tarjetas: {y['expected']['total']:.1f} amarillas esperadas")
     return out
 
 

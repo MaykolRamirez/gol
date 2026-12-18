@@ -30,6 +30,16 @@ model:
     window_days: 1100   # solo se usan partidos de los últimos ~3 años
     max_goals: 10
     ridge: 0.5          # regularización L2 de ataque/defensa (encoge equipos con pocos datos)
+  # Estadísticas del partido modeladas con el modelo de conteo por equipo.
+  # main_line: línea de referencia para evaluar el mercado más/menos en el backtest.
+  stats:
+    ridge: 1.0
+    markets:
+      corners:         {label: Córners,            home: corners_h, away: corners_a, main_line: 9.5}
+      yellow_cards:    {label: Tarjetas amarillas, home: yellow_h,  away: yellow_a,  main_line: 3.5}
+      shots:           {label: Tiros,              home: shots_h,   away: shots_a,   main_line: 24.5}
+      shots_on_target: {label: Tiros a puerta,     home: sot_h,     away: sot_a,     main_line: 8.5}
+      first_half_goals: {label: Goles en el 1.er tiempo, home: ht_hg, away: ht_ag,  main_line: 0.5}
   elo:
     k: 20
     home_adv: 60

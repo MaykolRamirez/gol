@@ -30,9 +30,10 @@ def _default(o):
 
 def teams_payload(
     league_id: str, results: pd.DataFrame, elo: dict[str, float], elo_hist: pd.DataFrame,
-    dc: DixonColes, now: pd.Timestamp, history_seasons: int = 3,
+    dc: DixonColes, now: pd.Timestamp, stats_markets: dict | None = None, history_seasons: int = 3,
 ) -> list[dict]:
     season = int(results["season"].max())
+    this_season = results[results["season"] == season]
     current = sorted(set(results.loc[results["season"] == season, "home"])
                      | set(results.loc[results["season"] == season, "away"]))
     since = results.loc[results["season"] >= season - history_seasons + 1, "kickoff"].min()
@@ -53,6 +54,7 @@ def teams_payload(
             "attack": round(_exp(att), 3),
             "defence": round(_exp(dfn), 3),
             "form": features.form_string(all_m, 5),
+            "stat_profile": stat_profile(this_season, team, stats_markets or {}),
             "season_record": features.record(this).as_dict(),
             "home_record": features.record(this[this["venue"] == "home"]).as_dict(),
             "away_record": features.record(this[this["venue"] == "away"]).as_dict(),
@@ -67,6 +69,25 @@ def teams_payload(
             ],
         })
     return sorted(out, key=lambda t: t["elo_rank"])
+
+
+def stat_profile(season_results: pd.DataFrame, team: str, stats_markets: dict) -> list[dict]:
+    """Promedio por partido a favor / en contra de cada estadística en la temporada actual."""
+    out = []
+    home = season_results[season_results["home"] == team]
+    away = season_results[season_results["away"] == team]
+    for key, cfg in stats_markets.items():
+        h, a = cfg["home"], cfg["away"]
+        favor = pd.concat([home[h], away[a]]).dropna()
+        contra = pd.concat([home[a], away[h]]).dropna()
+        if len(favor) == 0:
+            continue
+        out.append({
+            "key": key, "label": cfg["label"], "matches": int(len(favor)),
+            "for": round(float(favor.mean()), 2), "against": round(float(contra.mean()), 2),
+            "league_avg": round(float(pd.concat([season_results[h], season_results[a]]).mean()), 2),
+        })
+    return out
 
 
 def _exp(x: float) -> float:

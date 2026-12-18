@@ -17,7 +17,8 @@ import numpy as np
 import pandas as pd
 
 from . import metrics
-from .markets import implied_probs, outcome_probs
+from .markets import implied_probs, implied_two_way, outcome_probs, over_from_total, over_prob
+from .models.counts import TeamCountModel
 from .models.dixon_coles import DixonColes
 from .models.elo import EloOutcomeModel
 
@@ -25,8 +26,19 @@ MODELS = ["dixon_coles", "elo", "naive", "bookmaker"]
 
 
 def walk_forward(
-    results: pd.DataFrame, elo_pre: pd.DataFrame, dc_cfg: dict, test_seasons: list[int]
+    results: pd.DataFrame,
+    elo_pre: pd.DataFrame,
+    dc_cfg: dict,
+    test_seasons: list[int],
+    stats_cfg: dict | None = None,
 ) -> pd.DataFrame:
+    """Backtest semanal. Además de 1X2 registra, para cada partido de prueba:
+    - goles: P(más de 2.5) de Dixon-Coles, del modelo ingenuo y de las cuotas;
+    - cada estadística de `stats_cfg`: total esperado y P(más de la línea principal)
+      del modelo de conteo y del modelo ingenuo (media y frecuencia de temporadas previas).
+    """
+    stats = (stats_cfg or {}).get("markets", {})
+    ridge = (stats_cfg or {}).get("ridge", 1.0)
     df = results.join(elo_pre)
     df["y"] = metrics.outcome_code(df["hg"], df["ag"])
     first_season = int(df["season"].min())
@@ -39,6 +51,15 @@ def walk_forward(
         burned = train[train["season"] > first_season]  # el primer año el Elo aún no converge
         elo_model = EloOutcomeModel.fit(burned["elo_home"], burned["elo_away"], burned["y"])
         naive = np.bincount(train["y"], minlength=3) / len(train)
+        recent = train[train["season"] >= season - 3]
+        naive_over25 = float(((recent["hg"] + recent["ag"]) > 2.5).mean())
+        naive_goals = float((recent["hg"] + recent["ag"]).mean())
+        naive_stats = {}
+        for key, cfg in stats.items():
+            tot = (recent[cfg["home"]] + recent[cfg["away"]]).dropna()
+            naive_stats[key] = (
+                (float(tot.mean()), float((tot > cfg["main_line"]).mean())) if len(tot) else (np.nan, np.nan)
+            )
 
         start = test["kickoff"].min().normalize()
         block = ((test["kickoff"] - start).dt.days // 7).to_numpy()
@@ -49,18 +70,121 @@ def walk_forward(
                 df, ref, xi=dc_cfg["xi"], window_days=dc_cfg["window_days"],
                 ridge=dc_cfg["ridge"], max_goals=dc_cfg["max_goals"],
             )
+            stat_models = {
+                key: TeamCountModel.fit(
+                    key, df, cfg["home"], cfg["away"], ref, xi=dc_cfg["xi"],
+                    window_days=dc_cfg["window_days"], ridge=ridge,
+                )
+                for key, cfg in stats.items()
+            }
             p_elo = elo_model.predict(chunk["elo_home"], chunk["elo_away"])
             for i, row in enumerate(chunk.itertuples()):
-                p_dc = outcome_probs(dc.score_matrix(row.home, row.away))
+                matrix = dc.score_matrix(row.home, row.away)
+                p_dc = outcome_probs(matrix)
                 p_bk = implied_probs(row.odds_h, row.odds_d, row.odds_a)
-                rows.append({
+                bk_ou = implied_two_way(row.odds_over25, row.odds_under25)
+                rec = {
                     "match_id": row.match_id, "league": row.league, "season": season,
                     "kickoff": row.kickoff, "home": row.home, "away": row.away, "y": row.y,
                     **_cols("dixon_coles", p_dc), **_cols("elo", p_elo[i]),
                     **_cols("naive", naive),
                     **_cols("bookmaker", p_bk if p_bk is not None else [np.nan] * 3),
-                })
+                    "goals_actual": row.hg + row.ag,
+                    "goals_exp": float(sum(dc.expected_goals(row.home, row.away))),
+                    "goals_naive_exp": naive_goals,
+                    "goals_pover": over_prob(matrix, 2.5),
+                    "goals_naive_pover": naive_over25,
+                    "goals_book_pover": np.nan if bk_ou is None else bk_ou,
+                }
+                for key, cfg in stats.items():
+                    model = stat_models[key]
+                    actual = getattr(row, cfg["home"]) + getattr(row, cfg["away"])
+                    if model is None:
+                        exp_t, pover = np.nan, np.nan
+                    else:
+                        mh, ma = model.expected(row.home, row.away)
+                        exp_t = mh + ma
+                        pover = over_from_total(model.distributions(row.home, row.away)[2], cfg["main_line"])
+                    rec |= {
+                        f"{key}_actual": actual, f"{key}_exp": exp_t, f"{key}_pover": pover,
+                        f"{key}_naive_exp": naive_stats[key][0], f"{key}_naive_pover": naive_stats[key][1],
+                    }
+                rows.append(rec)
     return pd.DataFrame(rows)
+
+
+def market_performance(bt: pd.DataFrame, stats_cfg: dict | None) -> list[dict]:
+    """Por mercado: error del total esperado y calidad de P(más de la línea), frente al ingenuo."""
+    out = []
+    if bt.empty:
+        return out
+    g = bt.dropna(subset=["goals_pover"])
+    hit = (g["goals_actual"] > 2.5).to_numpy()
+    entry = {
+        "key": "goals", "label": "Goles", "line": 2.5, "n": int(len(g)),
+        "actual_mean": round(float(g["goals_actual"].mean()), 2),
+        "over_rate": round(float(hit.mean()), 4),
+        "mae": {
+            "model": _mae(g["goals_exp"], g["goals_actual"]),
+            "naive": _mae(g["goals_naive_exp"], g["goals_actual"]),
+        },
+        "over": {
+            "model": metrics.binary_summary(g["goals_pover"], hit),
+            "naive": metrics.binary_summary(g["goals_naive_pover"], hit),
+        },
+        "calibration": metrics.binary_calibration(g["goals_pover"], hit),
+    }
+    with_odds = g.dropna(subset=["goals_book_pover"])
+    if len(with_odds) >= 0.5 * len(g):
+        h2 = (with_odds["goals_actual"] > 2.5).to_numpy()
+        entry["over_vs_bookmaker"] = {
+            "n": int(len(with_odds)),
+            "model": metrics.binary_summary(with_odds["goals_pover"], h2),
+            "bookmaker": metrics.binary_summary(with_odds["goals_book_pover"], h2),
+        }
+    out.append(entry)
+
+    for key, cfg in (stats_cfg or {}).get("markets", {}).items():
+        if f"{key}_pover" not in bt:
+            continue
+        s = bt.dropna(subset=[f"{key}_pover", f"{key}_actual", f"{key}_naive_pover"])
+        if len(s) < 50:
+            continue
+        hit = (s[f"{key}_actual"] > cfg["main_line"]).to_numpy()
+        out.append({
+            "key": key, "label": cfg["label"], "line": cfg["main_line"], "n": int(len(s)),
+            "actual_mean": round(float(s[f"{key}_actual"].mean()), 2),
+            "over_rate": round(float(hit.mean()), 4),
+            "mae": {
+                "model": _mae(s[f"{key}_exp"], s[f"{key}_actual"]),
+                "naive": _mae(s[f"{key}_naive_exp"], s[f"{key}_actual"]),
+            },
+            "over": {
+                "model": metrics.binary_summary(s[f"{key}_pover"], hit),
+                "naive": metrics.binary_summary(s[f"{key}_naive_pover"], hit),
+            },
+            "calibration": metrics.binary_calibration(s[f"{key}_pover"], hit),
+        })
+    return out
+
+
+def market_reliability(markets: list[dict]) -> dict[str, dict]:
+    """Resume, por mercado, si el modelo le gana al promedio de la liga en el backtest.
+
+    level: "better" (mejora > 1 % en Brier), "similar" o "worse". La web lo muestra junto a
+    cada pronóstico para que nadie confunda una estimación ruidosa con una señal fiable.
+    """
+    out = {}
+    for mk in markets:
+        model, naive = mk["over"]["model"]["brier"], mk["over"]["naive"]["brier"]
+        gain = (naive - model) / naive if naive else 0.0
+        level = "better" if gain > 0.01 else "worse" if gain < -0.01 else "similar"
+        out[mk["key"]] = {"level": level, "brier_gain": round(gain, 4), "n": mk["n"]}
+    return out
+
+
+def _mae(pred: pd.Series, actual: pd.Series) -> float:
+    return round(float(np.mean(np.abs(pred.to_numpy(dtype=float) - actual.to_numpy(dtype=float)))), 3)
 
 
 def _cols(model: str, p) -> dict[str, float]:

@@ -42,6 +42,36 @@
           "over_2_5": { "$ref": "#/$defs/p" },
           "btts": { "$ref": "#/$defs/p" },
           "elo": { "type": "object" },
+          "market_over_2_5": { "oneOf": [{ "type": "null" }, { "$ref": "#/$defs/p" }] },
+          "goals": {
+            "type": "object",
+            "required": ["total_goals", "team_goals", "double_chance", "draw_no_bet", "clean_sheet", "win_to_nil", "margin", "btts"],
+            "properties": {
+              "total_goals": {
+                "type": "object",
+                "required": ["distribution", "lines"],
+                "properties": { "lines": { "type": "array", "items": { "$ref": "#/$defs/line" } } }
+              }
+            }
+          },
+          "stats": {
+            "type": "object",
+            "additionalProperties": {
+              "type": "object",
+              "required": ["label", "expected", "range80", "lines", "team_lines", "most"],
+              "properties": {
+                "label": { "type": "string" },
+                "expected": {
+                  "type": "object",
+                  "required": ["home", "away", "total"],
+                  "properties": { "home": { "type": "number", "minimum": 0 }, "away": { "type": "number", "minimum": 0 }, "total": { "type": "number", "minimum": 0 } }
+                },
+                "range80": { "type": "array", "items": { "type": "integer", "minimum": 0 }, "minItems": 2, "maxItems": 2 },
+                "lines": { "type": "array", "items": { "$ref": "#/$defs/line" } },
+                "most": { "$ref": "#/$defs/probs_most" }
+              }
+            }
+          },
           "key_factors": { "type": "array", "items": { "type": "string" } },
           "notes": { "type": "array", "items": { "type": "string" } }
         }
@@ -50,6 +80,16 @@
   },
   "$defs": {
     "p": { "type": "number", "minimum": 0, "maximum": 1 },
+    "line": {
+      "type": "object",
+      "required": ["line", "over"],
+      "properties": { "line": { "type": "number" }, "over": { "$ref": "#/$defs/p" } }
+    },
+    "probs_most": {
+      "type": "object",
+      "required": ["home", "equal", "away"],
+      "properties": { "home": { "$ref": "#/$defs/p" }, "equal": { "$ref": "#/$defs/p" }, "away": { "$ref": "#/$defs/p" } }
+    },
     "probs": {
       "type": "object",
       "required": ["home", "draw", "away"],

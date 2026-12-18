@@ -47,10 +47,27 @@ def summary(p: np.ndarray, y: np.ndarray) -> dict[str, float]:
     }
 
 
+def binary_summary(p: np.ndarray, hit: np.ndarray) -> dict[str, float]:
+    """Métricas de un mercado de sí/no (p. ej. más de 9.5 córners)."""
+    p = np.clip(np.asarray(p, dtype=float), EPS, 1 - EPS)
+    hit = np.asarray(hit, dtype=float)
+    return {
+        "n": int(len(p)),
+        "log_loss": round(float(-np.mean(hit * np.log(p) + (1 - hit) * np.log(1 - p))), 4),
+        "brier": round(float(np.mean((p - hit) ** 2)), 4),
+    }
+
+
+def binary_calibration(p: np.ndarray, hit: np.ndarray, bins: int = 10) -> list[dict[str, float]]:
+    return _calibration_bins(np.asarray(p, dtype=float), np.asarray(hit, dtype=float), bins)
+
+
 def calibration(p: np.ndarray, y: np.ndarray, bins: int = 10) -> list[dict[str, float]]:
     """Diagrama de fiabilidad agrupando las 3 clases (uno contra el resto)."""
-    probs = p.ravel()
-    hits = _onehot(y).ravel()
+    return _calibration_bins(p.ravel(), _onehot(y).ravel(), bins)
+
+
+def _calibration_bins(probs: np.ndarray, hits: np.ndarray, bins: int) -> list[dict[str, float]]:
     edges = np.linspace(0, 1, bins + 1)
     which = np.clip(np.digitize(probs, edges) - 1, 0, bins - 1)
     out = []

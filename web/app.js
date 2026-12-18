@@ -94,13 +94,101 @@ function matchCard(m) {
     ${market}
     <div class="stats">
       <span>Goles esperados <b>${m.expected_goals.home.toFixed(2)} – ${m.expected_goals.away.toFixed(2)}</b></span>
-      <span>Más de 2.5 goles <b>${pct(m.over_2_5)}</b></span>
+      <span>Más de 2.5 goles <b>${pct(m.over_2_5)}</b>${m.market_over_2_5 != null ? ` <span class="muted">(mercado ${pct(m.market_over_2_5)})</span>` : ""}</span>
       <span>Ambos anotan <b>${pct(m.btts)}</b></span>
+      ${statSummary(m.stats)}
       ${m.elo ? `<span>Elo <b>${m.elo.home} – ${m.elo.away}</b></span>` : ""}
     </div>
     ${factors}${notes}
-    <details><summary>Marcadores más probables</summary><p class="stats">${scores}</p></details>
+    <details class="analysis"><summary>Ver análisis completo</summary>${analysis(m, scores)}</details>
   </article>`;
+}
+
+// Resumen de una línea con córners y tarjetas esperados
+function statSummary(stats) {
+  if (!stats) return "";
+  const out = [];
+  if (stats.corners) out.push(`<span>Córners <b>${stats.corners.expected.total.toFixed(1)}</b> <span class="muted">(${stats.corners.range80.join("–")})</span></span>`);
+  if (stats.yellow_cards) out.push(`<span>Amarillas <b>${stats.yellow_cards.expected.total.toFixed(1)}</b></span>`);
+  return out.join("");
+}
+
+const linesTable = (lines, unit) => {
+  // resalta la línea más pareja (la más cercana al 50 %)
+  const closest = lines.reduce((a, b) => (Math.abs(b.over - 0.5) < Math.abs(a.over - 0.5) ? b : a), lines[0]);
+  return `<table class="mini"><thead><tr><th>Línea</th><th>Más de</th><th>Menos de</th></tr></thead><tbody>
+    ${lines.map((l) => `<tr class="${l === closest ? "pivot" : ""}"><td>${l.line} ${unit}</td><td>${pct(l.over)}</td><td>${pct(1 - l.over)}</td></tr>`).join("")}
+  </tbody></table>`;
+};
+
+const splitBar = (h, a, labels) => {
+  const t = h + a || 1;
+  return `<div class="bar thin"><div class="h" style="width:${(100 * h) / t}%">${h.toFixed(1)}</div><div class="a" style="width:${(100 * a) / t}%">${a.toFixed(1)}</div></div>
+    <div class="legend"><span>${esc(labels[0])}</span><span>${esc(labels[1])}</span></div>`;
+};
+
+function distChart(dist) {
+  const max = Math.max(...dist.map(([, p]) => p));
+  return `<div class="dist">${dist
+    .map(([k, p]) => `<div class="col"><div class="pp">${pct(p)}</div><div class="b" style="height:${(70 * p) / max}px"></div><div class="k">${esc(k)}</div></div>`)
+    .join("")}</div>`;
+}
+
+// Fiabilidad del mercado según el backtest (modelo vs promedio de la liga)
+function badge(rel) {
+  if (!rel) return "";
+  const txt = { better: "fiable", similar: "≈ promedio", worse: "poco fiable" }[rel.level];
+  const tip = `Backtest (${rel.n} partidos): ${rel.brier_gain >= 0 ? "mejora" : "empeora"} ${Math.abs(rel.brier_gain * 100).toFixed(1)}% frente al promedio de la liga`;
+  return `<span class="badge ${rel.level}" title="${esc(tip)}">${txt}</span>`;
+}
+
+function analysis(m, scores) {
+  const g = m.goals;
+  const H = m.home, A = m.away;
+  const panels = [];
+  if (g) {
+    panels.push(`<section class="panel"><h4>⚽ Goles ${badge(g.reliability)}</h4>
+      <div class="muted small">Total de goles del partido</div>${distChart(g.total_goals.distribution)}
+      ${linesTable(g.total_goals.lines, "goles")}
+      <table class="mini"><tbody>
+        <tr><td>${esc(H)} marca</td><td>${pct(g.team_goals.home[0].over)}</td><td class="muted">2+ goles ${pct(g.team_goals.home[1].over)}</td></tr>
+        <tr><td>${esc(A)} marca</td><td>${pct(g.team_goals.away[0].over)}</td><td class="muted">2+ goles ${pct(g.team_goals.away[1].over)}</td></tr>
+        <tr><td>Ambos anotan</td><td>${pct(g.btts)}</td><td class="muted">y más de 2.5: ${pct(g.btts_and_over_2_5)}</td></tr>
+        <tr><td>Portería a cero</td><td>${esc(H)} ${pct(g.clean_sheet.home)}</td><td>${esc(A)} ${pct(g.clean_sheet.away)}</td></tr>
+        <tr><td>Gana sin recibir gol</td><td>${esc(H)} ${pct(g.win_to_nil.home)}</td><td>${esc(A)} ${pct(g.win_to_nil.away)}</td></tr>
+        <tr><td>Gana por 2+ goles</td><td>${esc(H)} ${pct(g.margin.home_by_2plus)}</td><td>${esc(A)} ${pct(g.margin.away_by_2plus)}</td></tr>
+      </tbody></table></section>`);
+    panels.push(`<section class="panel"><h4>🎯 Resultado</h4>
+      <table class="mini"><tbody>
+        <tr><td>Doble oportunidad 1X</td><td>${pct(g.double_chance["1X"])}</td></tr>
+        <tr><td>Doble oportunidad X2</td><td>${pct(g.double_chance.X2)}</td></tr>
+        <tr><td>Doble oportunidad 12 (no empate)</td><td>${pct(g.double_chance["12"])}</td></tr>
+        <tr><td>Empate no válido: ${esc(H)}</td><td>${pct(g.draw_no_bet.home)}</td></tr>
+        <tr><td>Empate no válido: ${esc(A)}</td><td>${pct(g.draw_no_bet.away)}</td></tr>
+      </tbody></table>
+      <div class="muted small" style="margin-top:8px">Marcadores más probables</div><p class="stats">${scores}</p></section>`);
+  }
+  const icons = { corners: "🚩", yellow_cards: "🟨", shots: "👟", shots_on_target: "🥅", first_half_goals: "⏱️" };
+  for (const [key, s] of Object.entries(m.stats || {})) {
+    const ht = s.half_time
+      ? `<div class="muted small" style="margin-top:8px">Resultado al descanso</div>
+         <div class="bar thin">${["h", "d", "a"].map((c, i) => {
+           const v = [s.half_time.probs.home, s.half_time.probs.draw, s.half_time.probs.away][i];
+           return `<div class="${c}" style="width:${100 * v}%">${v >= 0.15 ? pct(v) : ""}</div>`;
+         }).join("")}</div>
+         <div class="legend"><span>${esc(H)}</span><span>Empate</span><span>${esc(A)}</span></div>
+         <p class="small">Habrá gol en el 1.er tiempo: <b>${pct(s.half_time.goal_in_first_half)}</b></p>`
+      : "";
+    panels.push(`<section class="panel"><h4>${icons[key] || "📊"} ${esc(s.label)} ${badge(s.reliability)}</h4>
+      <p class="small">Esperados <b>${s.expected.total.toFixed(1)}</b> · 80&nbsp;% de las veces entre <b>${s.range80[0]}</b> y <b>${s.range80[1]}</b></p>
+      ${splitBar(s.expected.home, s.expected.away, [H, A])}
+      ${linesTable(s.lines, "")}
+      <p class="small">Tendrá más: ${esc(H)} <b>${pct(s.most.home)}</b> · igual ${pct(s.most.equal)} · ${esc(A)} <b>${pct(s.most.away)}</b></p>
+      ${ht}</section>`);
+  }
+  return `<div class="panels">${panels.join("")}</div>
+    <p class="muted small">Los córners, tarjetas y tiros tienen mucho más azar que los goles: revisa en "Rendimiento" cuánto mejora
+    el modelo frente a usar simplemente el promedio de la liga.</p>`;
 }
 
 // ------------------------------------------------------------------ rendimiento
@@ -151,8 +239,41 @@ function renderPerformance(perf) {
         .map(([m, bins]) => `<div>${calibrationSvg(bins)}<div class="muted" style="text-align:center">${MODEL_LABEL[m] || m}</div></div>`)
         .join("")}</div>
     </article>`;
+    if (lg.markets?.length) html += marketsPerformance(lg);
   }
   $("performance").innerHTML = html;
+}
+
+function marketsPerformance(lg) {
+  const verdict = (model, naive) => {
+    const gain = (naive - model) / naive;
+    if (gain > 0.01) return `<span class="hit">mejor (${(gain * 100).toFixed(1)}%)</span>`;
+    if (gain < -0.01) return `<span class="miss">peor (${(gain * 100).toFixed(1)}%)</span>`;
+    return `<span class="muted">≈ igual</span>`;
+  };
+  const rows = lg.markets
+    .map((mk) => `<tr><td>${esc(mk.label)}</td><td>${mk.line}</td><td>${mk.actual_mean}</td><td>${pct(mk.over_rate)}</td>
+      <td>${mk.mae.model} <span class="muted">/ ${mk.mae.naive ?? "–"}</span></td>
+      <td>${mk.over.model.brier} <span class="muted">/ ${mk.over.naive.brier}</span></td>
+      <td>${verdict(mk.over.model.brier, mk.over.naive.brier)}</td></tr>`)
+    .join("");
+  const goals = lg.markets.find((m) => m.key === "goals");
+  const vsBook = goals?.over_vs_bookmaker
+    ? `<p>Más/menos de 2.5 goles frente a las casas de apuestas (${goals.over_vs_bookmaker.n} partidos): Brier modelo
+       <b>${goals.over_vs_bookmaker.model.brier}</b> vs mercado <b>${goals.over_vs_bookmaker.bookmaker.brier}</b>.</p>`
+    : "";
+  return `<article class="card"><h2>${esc(lg.league_name)}: otros mercados</h2>
+    <p class="muted">Cada estadística se pronostica con un modelo por equipo (lo que genera y lo que concede, con más peso a lo
+      reciente) y se compara con el modelo ingenuo: el promedio de la liga. "Error" es la diferencia media entre el total
+      esperado y el real; Brier mide la calidad de la probabilidad de superar la línea (menor es mejor).</p>
+    <table><thead><tr><th>Mercado</th><th>Línea</th><th>Media real</th><th>% supera</th><th>Error (modelo / ingenuo)</th>
+      <th>Brier (modelo / ingenuo)</th><th>Veredicto</th></tr></thead><tbody>${rows}</tbody></table>
+    ${vsBook}
+    <h3>Calibración de "más de la línea"</h3>
+    <div class="grid3">${lg.markets
+      .map((mk) => `<div>${calibrationSvg(mk.calibration)}<div class="muted" style="text-align:center">${esc(mk.label)} &gt; ${mk.line}</div></div>`)
+      .join("")}</div>
+  </article>`;
 }
 
 function calibrationSvg(bins) {
@@ -207,6 +328,10 @@ function renderTeams(data) {
         <div><b>De local</b><br>${rec(t.home_record)}</div>
         <div><b>De visita</b><br>${rec(t.away_record)}</div>
       </div>
+      ${t.stat_profile?.length ? `<h3>Estadísticas por partido (esta temporada)</h3>
+      <table><thead><tr><th>Estadística</th><th>A favor</th><th>En contra</th><th>Media de la liga</th></tr></thead><tbody>
+      ${t.stat_profile.map((s) => `<tr><td>${esc(s.label)}</td><td>${s.for.toFixed(2)}</td><td>${s.against.toFixed(2)}</td><td class="muted">${s.league_avg.toFixed(2)}</td></tr>`).join("")}
+      </tbody></table>` : ""}
       <h3>Evolución del Elo</h3>${eloSvg(t.elo_history)}
       <h3>Últimos partidos</h3>
       <table><tbody>${t.last_matches
