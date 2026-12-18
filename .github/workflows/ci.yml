@@ -4,7 +4,7 @@ on:
   pull_request:
   push:
     branches: [main]
-    paths-ignore: ["data/predictions/**"]
+    paths-ignore: ["data/predictions/**", "data/tickets/**"]
 
 permissions:
   contents: read

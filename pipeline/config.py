@@ -41,6 +41,10 @@ class Paths:
         return self.root / "data" / "predictions" / "log.jsonl"
 
     @property
+    def tickets_log(self) -> Path:
+        return self.root / "data" / "tickets" / "log.jsonl"
+
+    @property
     def web_data(self) -> Path:
         return self.root / "web" / "data"
 

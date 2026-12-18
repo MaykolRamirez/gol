@@ -30,6 +30,7 @@ from .picks import (
     select_match_picks,
     stat_events,
 )
+from .tickets import shrink_factor
 
 MODELS = ["dixon_coles", "elo", "naive", "bookmaker"]
 
@@ -68,6 +69,7 @@ def walk_forward(
         naive_over25 = float(((recent["hg"] + recent["ag"]) > 2.5).mean())
         naive_goals = float((recent["hg"] + recent["ag"]).mean())
         base_rates = BaseRates(recent, stats)  # frecuencias SOLO de temporadas anteriores
+        units = {"goals": "goles", **{k: c.get("unit", k) for k, c in stats.items()}}
         naive_stats = {}
         for key, cfg in stats.items():
             tot = (recent[cfg["home"]] + recent[cfg["away"]]).dropna()
@@ -129,33 +131,39 @@ def walk_forward(
                     }
                 rows.append(rec)
                 if picks_out is not None and picks_cfg:
+                    # todos los grupos (el mejor suceso de cada uno); match_rank < per_match = top
                     chosen = select_match_picks(
                         base_rates.annotate(events), picks_cfg["min_prob"], picks_cfg["max_prob"],
-                        picks_cfg["per_match"], min_lift=picks_cfg.get("min_lift", 0.0),
+                        99, min_lift=picks_cfg.get("min_lift", 0.0),
                     )
                     act = actual_values(row, stats)
-                    for e in chosen:
+                    for rank, e in enumerate(chosen):
                         hit = resolve(e, act)
                         if hit is None:
                             continue
                         picks_out.append({
                             "week": f"{season}-{int(b):02d}", "season": season, "match_id": row.match_id,
+                            "match": f"{row.home} vs {row.away}", "match_rank": rank,
                             "group": e.group, "key": e.key, "prob": float(e.prob),
+                            "label": e.label(row.home, row.away, units),
                             "market": e.market, "base": e.base, "hit": bool(hit),
                         })
     return pd.DataFrame(rows)
 
 
 def picks_performance(
-    picks: list[dict], top_n: int, stat_labels: dict[str, str], exclude: set[str] | None = None
+    picks: list[dict], top_n: int, stat_labels: dict[str, str], exclude: set[str] | None = None,
+    per_match: int = 99,
 ) -> dict:
     """Historial del top: cuántas veces ocurrió lo que el top daba como más probable.
-    `exclude`: grupos que producción deja fuera del top (mercados poco fiables)."""
-    df = pd.DataFrame(picks)
-    if exclude and not df.empty:
-        df = df[~df["group"].isin(exclude)]
-    if df.empty:
+    `exclude`: grupos que producción deja fuera del top (mercados poco fiables).
+    `per_match`: cuántos sucesos por partido entran al top (los candidatos traen match_rank)."""
+    allc = pd.DataFrame(picks)
+    if exclude and not allc.empty:
+        allc = allc[~allc["group"].isin(exclude)]
+    if allc.empty:
         return {"n": 0}
+    df = allc[allc["match_rank"] < per_match].copy() if "match_rank" in allc else allc.copy()
     df["band"] = df["prob"].map(band_of)
     # top semanal: los top_n más probables de cada semana, como se publicarían
     df = df.sort_values(["week", "prob"], ascending=[True, False])
@@ -174,13 +182,20 @@ def picks_performance(
     #     p_publicada = base + k · (p_modelo − base)
     # con k estimado por mínimos cuadrados sobre los picks del backtest (0.3 ≤ k ≤ 1).
     # Solo se aplica a predicciones FUTURAS: las métricas del backtest se publican sin ajustar.
-    sel = df.dropna(subset=["base"]) if "base" in df else df.iloc[0:0]
+    # Se estima con TODOS los candidatos (también los que usan los tickets), y además por tipo
+    # de jugada cuando hay datos suficientes: así cada tipo se corrige según su propio historial.
+    sel = allc.dropna(subset=["base"]) if "base" in allc else allc.iloc[0:0]
     shrink = None
     if len(sel) >= 100:
-        d = sel["prob"].to_numpy() - sel["base"].to_numpy(dtype=float)
-        r = sel["hit"].to_numpy(dtype=float) - sel["base"].to_numpy(dtype=float)
-        k = float(np.clip(np.sum(d * r) / np.sum(d * d), 0.3, 1.0)) if np.sum(d * d) > 0 else 1.0
-        shrink = {"k": round(k, 3), "n": int(len(sel))}
+        shrink = {
+            "k": round(shrink_factor(sel), 3), "n": int(len(sel)),
+            "by_group": {
+                grp: {"k": round(shrink_factor(g), 3), "n": int(len(g)),
+                      "hit_rate": round(float(g["hit"].mean()), 4),
+                      "avg_prob": round(float(g["prob"].mean()), 4)}
+                for grp, g in sel.groupby("group") if len(g) >= 300
+            },
+        }
 
     weeks = top.groupby("week")
     all3 = weeks.apply(lambda g: bool(g.head(3)["hit"].all()) if len(g) >= 3 else np.nan,

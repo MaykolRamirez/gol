@@ -53,6 +53,33 @@ sucesos del mismo partido porque no son independientes.
 > Que algo sea muy probable no lo convierte en buena apuesta: para ganar hay que acertar más
 > que lo que implica la cuota, y el mercado suele estar mejor informado.
 
+## 🎟️ Tickets simulados
+
+Un experimento para comprobar si la estadística funciona de verdad, **sin cuotas ni dinero**
+(`pipeline/tickets.py`, configuración en `tickets` de `config/leagues.yaml`):
+
+- Cada día se arman tickets de 3 jugadas, de partidos distintos, con los partidos de los
+  próximos 4 días. Hay varias estrategias: *Seguro*, *Solo goles*, *Solo resultado*,
+  *Córners y tiros* y *Lo que nadie imagina*, que elige las jugadas en que el modelo más se
+  aleja del promedio de la liga. Tickets distintos pueden repetir partido con otra jugada.
+- Los tickets se **congelan antes de los partidos** en `data/tickets/log.jsonl`, un registro
+  solo de añadido y encadenado con hashes. Cuando hay resultados se marcan como ganados,
+  perdidos o anulados (partido aplazado).
+- Las mismas estrategias se simulan semana a semana en el backtest. Así hay historial desde el
+  primer día: tickets ganados frente a los anunciados, jugadas acertadas y rachas.
+
+**Cómo aprende.** Hay dos capas de corrección que se reestiman en cada ejecución, a medida
+que se juegan jornadas nuevas:
+
+1. **Por tipo de jugada.** Si "Goles en el 1.er tiempo" promete 78 % y pasa 74 %, sus
+   siguientes probabilidades se moderan hacia el promedio de la liga.
+2. **Por estrategia.** Cada estrategia elige lo más extremo y por eso reintroduce
+   exageración. Con los tickets que esa estrategia armó en temporadas anteriores se aprende
+   su propio factor.
+
+En el backtest sintético, sin estas correcciones los tickets *Seguro* anunciaban 58 % y se
+ganaban 52 %. Con ellas, lo anunciado y lo ocurrido quedan dentro del margen de error.
+
 ## Cómo funciona
 
 ```

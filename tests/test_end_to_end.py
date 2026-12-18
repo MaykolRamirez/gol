@@ -17,7 +17,7 @@ def outputs(synthetic_root):
     report = run(load_settings(synthetic_root), now=NOW, offline=True)
     data = {
         name: json.loads((synthetic_root / "web" / "data" / f"{name}.json").read_text(encoding="utf-8"))
-        for name in ("predictions", "performance", "teams", "status", "picks")
+        for name in ("predictions", "performance", "teams", "status", "picks", "tickets")
     }
     return report, data, synthetic_root
 
@@ -110,8 +110,37 @@ def test_teams_and_log(outputs):
     assert verify_chain(log)
 
 
+def test_tickets(outputs):
+    _, data, root = outputs
+    t = data["tickets"]
+    tickets = t["tickets"]
+    assert tickets, "debería haber tickets simulados para los próximos días"
+    for tk in tickets:
+        assert len(tk["legs"]) == t["config"]["legs"]
+        assert len({leg["match_id"] for leg in tk["legs"]}) == len(tk["legs"])  # partidos distintos
+        assert tk["status"] == "pending"  # aún no se juegan
+        assert abs(tk["prob"] - tk["legs"][0]["prob"] * tk["legs"][1]["prob"] * tk["legs"][2]["prob"]) < 1e-3
+    # una misma estrategia no repite partido entre sus tickets
+    for s in t["strategies"]:
+        ms = [leg["match_id"] for tk in tickets if tk["strategy"] == s["id"] for leg in tk["legs"]]
+        assert len(ms) == len(set(ms))
+    log = read_log(root / "data" / "tickets" / "log.jsonl")
+    assert len(log) == len(tickets) and verify_chain(log)
+
+    # backtest: los tickets se ganan con la frecuencia anunciada (modelo bien especificado)
+    bt = t["backtest"]["E0"]["strategies"]
+    assert {s["strategy"] for s in bt} >= {"seguro", "goles", "resultado"}
+    for s in bt:
+        assert s["tickets"] >= 30
+        se = (s["expected"] * (1 - s["expected"]) / s["tickets"]) ** 0.5
+        assert abs(s["win_rate"] - s["expected"]) < 4 * se + 0.03, s
+    assert any("backtest" in r for r in t["learning"])
+
+
 def test_rerun_same_day_is_idempotent(outputs):
     _, data, root = outputs
     run(load_settings(root), now=NOW, offline=True)
     log = read_log(root / "data" / "predictions" / "log.jsonl")
     assert len(log) == len(data["predictions"]["matches"])
+    tlog = read_log(root / "data" / "tickets" / "log.jsonl")
+    assert len(tlog) == len(data["tickets"]["tickets"])

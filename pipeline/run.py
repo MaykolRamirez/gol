@@ -28,8 +28,9 @@ from .models.dixon_coles import DixonColes
 from .models.elo import EloConfig, run_elo
 from .picks import BaseRates, band_of, select_match_picks
 from .predict import predict_fixtures
-from .prediction_log import append_predictions, read_log, verify_chain
+from .prediction_log import append_chain, append_predictions, read_log, verify_chain
 from .report import RunReport
+from .tickets import backtest_tickets, load_strategies, new_tickets, resolve_tickets, summarize
 
 
 def run(
@@ -59,6 +60,9 @@ def run(
     teams: list[dict] = []
     perf_leagues: list[dict] = []
     leagues_meta: list[dict] = []
+    tickets_cfg = settings.model.get("tickets", {})
+    strategies = load_strategies(tickets_cfg)
+    tickets_bt: dict[str, dict] = {}
 
     for league in settings.leagues:
         raw = fetch.fetch_league(settings, league, report, now=now, offline=offline)
@@ -117,9 +121,16 @@ def run(
         reliability = evaluate.market_reliability(perf["markets"])
         # Los mercados que en el backtest son peores que el promedio de la liga no entran al top
         exclude = {k for k, v in reliability.items() if k != "goals" and v["level"] == "worse"}
-        pperf = evaluate.picks_performance(picks_bt, picks_cfg["top_n"], labels, exclude)
+        pperf = evaluate.picks_performance(
+            picks_bt, picks_cfg["top_n"], labels, exclude, picks_cfg["per_match"]
+        )
         pperf["excluded"] = [labels.get(k, k) for k in sorted(exclude)]
         perf_leagues[-1]["picks"] = pperf
+        bt_df = pd.DataFrame(picks_bt)
+        if not bt_df.empty:
+            bt_df = bt_df[~bt_df["group"].isin(exclude)]
+        tickets_bt[league.id] = backtest_tickets(bt_df, strategies)
+        shrink = pperf.get("shrink") or {}
         if pperf.get("n"):
             o = pperf["overall"]
             report.info(f"{league.name} · top {picks_cfg['top_n']} semanal en el backtest: acertó "
@@ -128,29 +139,42 @@ def run(
             for key, block in p["stats"].items():
                 block["reliability"] = reliability.get(key)
             p["goals"]["reliability"] = reliability.get("goals")
+            # el mejor suceso de cada tipo de jugada: los primeros per_match van al top,
+            # todos sirven como candidatos para los tickets
             chosen = select_match_picks(
                 base_rates.annotate(p.pop("_events")), picks_cfg["min_prob"], picks_cfg["max_prob"],
-                picks_cfg["per_match"], exclude, picks_cfg.get("min_lift", 0.0),
+                99, exclude, picks_cfg.get("min_lift", 0.0),
             )
-            k = (pperf.get("shrink") or {}).get("k", 1.0)
-            p["picks"] = []
+            cands = []
             for e in chosen:
                 band = band_of(e.prob)
                 d = e.as_dict(p["home"], p["away"], units)
-                # "prob" publicada = corregida por el sesgo de selección; "prob_model" = la del modelo
+                # "prob" publicada = corregida por el sesgo de selección; "prob_model" = la del modelo.
+                # El factor se aprende del historial de cada tipo de jugada (si hay datos) o global.
+                k = (shrink.get("by_group", {}).get(e.group) or shrink).get("k", 1.0)
                 d["prob_model"] = d["prob"]
+                d["shrink_k"] = k
                 if e.base is not None:
                     d["prob"] = round(float(e.base + k * (e.prob - e.base)), 4)
-                p["picks"].append({
+                cands.append({
                     **d, "band": band,
                     "track": pperf.get("by_group_band", {}).get(f"{e.group}|{band}"),
                     "group_label": labels.get(e.group, e.group),
                 })
+            cands.sort(key=lambda c: c["prob"], reverse=True)
+            p["picks"] = cands[: picks_cfg["per_match"]]
+            p["_candidates"] = cands
         report.info(f"{league.name}: {len(preds)} próximos partidos pronosticados")
         all_predictions += preds
         all_results.append(results)
         teams += teams_payload(league.id, results, elo_ratings, elo_hist, dc, now_ts, stats_markets)
         leagues_meta.append({"id": league.id, "name": league.name, "country": league.country})
+
+    ticket_cands = [
+        {**c, "match_id": p["id"], "home": p["home"], "away": p["away"], "kickoff": p["kickoff"],
+         "league": p["league"]}
+        for p in all_predictions for c in p.pop("_candidates", [])
+    ]
 
     # ---------------------------------------------------- registro y predicciones publicadas
     log_path = settings.paths.predictions_log
@@ -175,6 +199,27 @@ def run(
     top = sorted(candidates, key=lambda c: c["prob"], reverse=True)[: picks_cfg["top_n"]]
     for i, c in enumerate(top, 1):
         c["rank"] = i
+
+    # ---------------------------------------------------- tickets simulados
+    tlog_path = settings.paths.tickets_log
+    tlog = read_log(tlog_path)
+    if write_log and strategies:
+        # factor por estrategia (si hay varias ligas, el de la primera con backtest)
+        strategy_k: dict[str, float] = {}
+        for bt_league in tickets_bt.values():
+            for s in bt_league.get("strategies", []):
+                strategy_k.setdefault(s["strategy"], s["k"])
+        fresh = new_tickets(ticket_cands, strategies, tlog, generated_at, now_ts,
+                            tickets_cfg.get("horizon_days", 4), strategy_k)
+        if fresh:
+            append_chain(tlog_path, fresh)
+            report.info(f"Tickets simulados: {len(fresh)} nuevos")
+            tlog = read_log(tlog_path)
+    if tlog and not verify_chain(tlog):
+        report.warn("¡La cadena de hashes del registro de tickets NO verifica!")
+    resolved = resolve_tickets(tlog, results_all, stats_markets, now_ts)
+    tickets_live = summarize(resolved, strategies)
+    learning = _learning(perf_leagues, resolved, labels)
 
     # ---------------------------------------------------- exportación
     out = settings.paths.web_data
@@ -203,6 +248,19 @@ def run(
         "backtest": {p["league"]: p.get("picks") for p in perf_leagues},
         "live": live["picks"],
     })
+    write_json(out / "tickets.json", {
+        "schema_version": SCHEMA_VERSION,
+        "generated_at": generated_at,
+        "disclaimer": DISCLAIMER,
+        "config": {"legs": tickets_cfg.get("legs", 3), "horizon_days": tickets_cfg.get("horizon_days", 4)},
+        "strategies": [{"id": s.id, "name": s.name, "description": s.description} for s in strategies],
+        "live": tickets_live,
+        "tickets": sorted(
+            resolved, key=lambda t: (min(leg["kickoff"] for leg in t["legs"]), t["strategy"]), reverse=True
+        )[:300],
+        "backtest": tickets_bt,
+        "learning": learning,
+    })
     write_json(out / "teams.json", {
         "schema_version": SCHEMA_VERSION,
         "generated_at": generated_at,
@@ -214,6 +272,32 @@ def run(
     })
     report.info(f"JSON exportados en {out}")
     return report
+
+
+def _learning(perf_leagues: list[dict], resolved: list[dict], labels: dict[str, str]) -> list[dict]:
+    """Diagnóstico por tipo de jugada: cuánto prometía el modelo, cuánto acertó y qué
+    corrección (k) se le aplica ahora. k < 1 = el modelo exageraba y se modera;
+    se reestima en cada ejecución, a medida que se acumulan semanas jugadas."""
+    rows: dict[str, dict] = {}
+    for pl in perf_leagues:
+        for grp, v in ((pl.get("picks") or {}).get("shrink") or {}).get("by_group", {}).items():
+            rows.setdefault(grp, {"group": grp, "label": labels.get(grp, grp)})["backtest"] = v
+    for t in resolved:
+        for leg in t["legs"]:
+            if leg["status"] not in ("won", "lost"):
+                continue
+            grp = leg["group"]
+            r = rows.setdefault(grp, {"group": grp, "label": labels.get(grp, grp)})
+            live = r.setdefault("live", {"n": 0, "hits": 0, "sum_prob": 0.0})
+            live["n"] += 1
+            live["hits"] += leg["status"] == "won"
+            live["sum_prob"] += leg["prob"]
+    for r in rows.values():
+        if "live" in r:
+            lv = r["live"]
+            r["live"] = {"n": lv["n"], "hit_rate": round(lv["hits"] / lv["n"], 4),
+                         "avg_prob": round(lv["sum_prob"] / lv["n"], 4)}
+    return sorted(rows.values(), key=lambda r: r["label"])
 
 
 def main(argv: list[str] | None = None) -> int:

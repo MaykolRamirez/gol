@@ -54,6 +54,33 @@ model:
     min_lift: 0.05    # el modelo debe darle al menos 5 puntos más que su frecuencia en la liga
     per_match: 2      # máximo de sucesos por partido en el top
     top_n: 10         # tamaño del top
+
+  # Tickets simulados (ver pipeline/tickets.py). Sin cuotas ni dinero: son experimentos para
+  # comprobar si la estadística acierta lo que anuncia. Cada jugada de un ticket es de un
+  # partido distinto; tickets distintos pueden repetir partido con otra jugada.
+  tickets:
+    legs: 3
+    horizon_days: 4   # se arman con los partidos que empiezan en los próximos 4 días
+    strategies:
+      - id: seguro
+        name: Seguro
+        description: Las jugadas más probables de partidos distintos
+      - id: goles
+        name: Solo goles
+        description: Solo jugadas de goles (más/menos, marca, ambos marcan)
+        groups: [goles, first_half_goals]
+      - id: resultado
+        name: Solo resultado
+        description: Solo quién gana o no pierde (1X2 y doble oportunidad)
+        groups: [resultado]
+      - id: estadisticas
+        name: Córners y tiros
+        description: Solo córners, tiros y tiros a puerta
+        groups: [corners, shots, shots_on_target]
+      - id: sorpresa
+        name: Lo que nadie imagina
+        description: Las jugadas en que el modelo más se aleja del promedio de la liga
+        sort: lift
   elo:
     k: 20
     home_adv: 60

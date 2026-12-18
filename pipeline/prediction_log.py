@@ -39,6 +39,23 @@ def verify_chain(entries: list[dict]) -> bool:
     return True
 
 
+def append_chain(path: Path, records: list[dict]) -> int:
+    """Añade registros arbitrarios (p. ej. tickets) a un JSONL encadenado con hashes."""
+    if not records:
+        return 0
+    entries = read_log(path)
+    prev = entries[-1]["hash"] if entries else GENESIS
+    lines = []
+    for record in records:
+        digest = _digest(prev, record)
+        lines.append(json.dumps({**record, "prev_hash": prev, "hash": digest}, ensure_ascii=False))
+        prev = digest
+    path.parent.mkdir(parents=True, exist_ok=True)
+    with open(path, "a", encoding="utf-8") as fh:
+        fh.write("\n".join(lines) + "\n")
+    return len(lines)
+
+
 def _fingerprint(entry: dict) -> tuple:
     # float(): el redondeo de numpy (mitad a par) y el de Python difieren en valores como 0.7085
     p = {k: round(float(v), 3) for k, v in entry["probs"].items()}

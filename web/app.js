@@ -296,6 +296,123 @@ function updateCombo(all) {
       con ${sel.length} sucesos fallarás ${pct(1 - prob, 0)} de las veces. Una casa de apuestas pagará menos que la cuota justa.</div>`;
 }
 
+// ------------------------------------------------------------------ tickets simulados
+const STATUS = {
+  won: { icon: "✓", text: "Ganado", cls: "hit" },
+  lost: { icon: "✗", text: "Perdido", cls: "miss" },
+  pending: { icon: "⏳", text: "Pendiente", cls: "muted" },
+  void: { icon: "–", text: "Anulado", cls: "muted" },
+};
+
+function renderTickets(data) {
+  const box = $("tickets-content");
+  const names = Object.fromEntries(data.strategies.map((s) => [s.id, s.name]));
+  const live = Object.fromEntries((data.live || []).map((s) => [s.strategy, s]));
+  const bt = Object.values(data.backtest || {})[0]?.strategies || [];
+  const btBy = Object.fromEntries(bt.map((s) => [s.strategy, s]));
+
+  let html = `<article class="card">
+    <h2>🎟️ Tickets simulados</h2>
+    <p>Un experimento para comprobar si la estadística funciona, <b>sin cuotas ni dinero</b>. Antes de cada jornada el sistema arma
+      tickets de ${data.config.legs} jugadas de partidos distintos con varias estrategias, los <b>congela</b> en un registro que no se puede
+      modificar (cadena de hashes) y, cuando se juegan los partidos, los marca como ganados o perdidos.
+      Un ticket solo se gana si aciertan <b>todas</b> sus jugadas.</p>
+    <p class="small muted">Si la estadística funciona, cada estrategia debería ganar sus tickets con la frecuencia que anuncia.
+      Si gana menos, el modelo exagera; si gana más, se queda corto. En ambos casos el sistema lo aprende y corrige los tickets siguientes.</p>
+  </article>`;
+
+  // marcador por estrategia
+  html += `<div class="strategies">${data.strategies.map((s) => {
+    const l = live[s.id];
+    const b = btBy[s.id];
+    const done = l ? l.won + l.lost : 0;
+    return `<article class="card strat">
+      <h3>${esc(s.name)}</h3>
+      <p class="small muted">${esc(s.description)}</p>
+      <div class="strat-row"><span class="muted small">Reales</span>
+        ${done ? `<b>${l.won} ganados · ${l.lost} perdidos</b> <span class="muted small">(${pct(l.win_rate, 0)}; anunciaba ${pct(l.expected, 0)})</span>`
+               : `<span class="muted">aún sin resultados</span>`}
+        ${l?.pending ? `<span class="small">⏳ ${l.pending} pendientes</span>` : ""}
+      </div>
+      ${b ? `<div class="strat-row"><span class="muted small">Backtest</span>
+        <b>${b.won} de ${b.tickets}</b> <span class="small">(${pct(b.win_rate, 1)}; anunciaba ${pct(b.expected, 1)})</span></div>
+        ${calibBar(b.win_rate, b.expected)}
+        <div class="small muted">Jugadas sueltas acertadas: ${pct(b.legs_hit_rate, 0)} · peor racha: ${b.streak_max_lost} perdidos seguidos · mejor: ${b.streak_max_won} ganados</div>` : ""}
+    </article>`;
+  }).join("")}</div>`;
+
+  // historial
+  html += `<article class="card"><h3>Historial de tickets</h3>
+    <div class="filters">
+      <select id="tk-strat"><option value="">Todas las estrategias</option>${data.strategies.map((s) => `<option value="${esc(s.id)}">${esc(s.name)}</option>`).join("")}</select>
+      <select id="tk-status"><option value="">Todos</option><option value="won">Ganados</option><option value="lost">Perdidos</option><option value="pending">Pendientes</option><option value="void">Anulados</option></select>
+    </div>
+    <div id="tk-list"></div></article>`;
+
+  // aprendizaje
+  if (data.learning?.length) {
+    html += `<article class="card"><h3>🧠 Qué está aprendiendo el sistema</h3>
+      <p class="small muted">Por tipo de jugada: lo que prometía el modelo frente a lo que pasó. La <b>corrección</b> es el factor con que se
+        moderan las siguientes probabilidades (100% = el modelo acierta lo que dice; 70% = exageraba y se le resta un 30% de su ventaja sobre el promedio de la liga).
+        Se recalcula en cada ejecución con las jornadas nuevas.</p>
+      <table class="mini"><thead><tr><th>Tipo</th><th>Prometía</th><th>Pasó</th><th>Corrección</th><th>Tickets reales</th></tr></thead><tbody>
+      ${data.learning.map((r) => `<tr><td>${esc(r.label)}</td>
+        <td>${r.backtest ? pct(r.backtest.avg_prob) : "–"}</td>
+        <td>${r.backtest ? pct(r.backtest.hit_rate) : "–"} <span class="muted small">${r.backtest ? `(${r.backtest.n})` : ""}</span></td>
+        <td>${r.backtest ? pct(r.backtest.k, 0) : "–"}</td>
+        <td>${r.live ? `${pct(r.live.hit_rate)} de ${r.live.n} <span class="muted small">(prometía ${pct(r.live.avg_prob)})</span>` : `<span class="muted">–</span>`}</td></tr>`).join("")}
+      </tbody></table></article>`;
+  }
+
+  // ejemplos del backtest
+  if (bt.length) {
+    html += `<details class="card"><summary>Ejemplos de tickets del backtest (últimas semanas)</summary>
+      ${bt.map((s) => `<h4>${esc(s.name)}</h4>${s.examples.map((t) => ticketCard({
+        status: t.won ? "won" : "lost", strategy: s.strategy, prob: t.prob, created_at: null, week: t.week,
+        legs: t.legs.map((l) => ({ label: l.label, home: l.match, prob: l.prob, status: l.hit ? "won" : "lost" })),
+      }, names)).join("")}`).join("")}</details>`;
+  }
+  box.innerHTML = html;
+
+  const draw = () => {
+    const st = $("tk-strat").value;
+    const ss = $("tk-status").value;
+    const list = data.tickets.filter((t) => (!st || t.strategy === st) && (!ss || t.status === ss));
+    $("tk-list").innerHTML = list.length ? list.map((t) => ticketCard(t, names)).join("")
+      : `<p class="empty">No hay tickets con ese filtro.</p>`;
+  };
+  $("tk-strat").addEventListener("change", draw);
+  $("tk-status").addEventListener("change", draw);
+  draw();
+}
+
+function calibBar(real, expected) {
+  // barra: real (relleno) frente a anunciado (marca)
+  return `<div class="calib-bar" title="Real ${pct(real, 1)} · anunciado ${pct(expected, 1)}">
+    <div class="fill" style="width:${(real * 100).toFixed(1)}%"></div>
+    <div class="mark" style="left:${(expected * 100).toFixed(1)}%"></div></div>`;
+}
+
+function ticketCard(t, names) {
+  const s = STATUS[t.status];
+  const when = t.week ? `Semana ${esc(t.week)}`
+    : t.legs[0].kickoff ? fmtDate(t.legs.map((l) => l.kickoff).sort()[0], { weekday: "short", day: "numeric", month: "short" }) : "";
+  return `<div class="ticket ${t.status}">
+    <div class="ticket-head">
+      <span class="badge-status ${s.cls}">${s.icon} ${s.text}</span>
+      <b>${esc(names[t.strategy] || t.strategy)}</b>
+      <span class="muted small">${when}</span>
+      <span class="ticket-prob" title="Probabilidad de acertar las ${t.legs.length} jugadas">${pct(t.prob, 0)}</span>
+    </div>
+    ${t.legs.map((l) => {
+      const ls = STATUS[l.status] || STATUS.pending;
+      return `<div class="leg"><span class="${ls.cls}">${ls.icon}</span>
+        <div><div>${esc(l.label)}</div><div class="muted small">${esc(l.home)}${l.away ? ` vs ${esc(l.away)}` : ""}${l.score ? ` · <b>${esc(l.score)}</b>` : ""}</div></div>
+        <span class="muted small">${pct(l.prob)}</span></div>`;
+    }).join("")}
+  </div>`;
+}
+
 // ------------------------------------------------------------------ rendimiento
 function renderPerformance(perf) {
   let html = "";
@@ -476,6 +593,7 @@ async function main() {
   setupTabs();
   try {
     const [pred, perf, teams] = await Promise.all([load("predictions"), load("performance"), load("teams")]);
+    load("tickets").then(renderTickets).catch(() => ($("tickets-content").innerHTML = `<p class="empty">Aún no hay tickets.</p>`));
     load("picks").then(renderTop).catch(() => ($("top-content").innerHTML = `<p class="empty">Aún no hay top disponible.</p>`));
     $("disclaimer").textContent = pred.disclaimer;
     $("meta").textContent = `Actualizado: ${fmtDate(pred.generated_at, { dateStyle: "long", timeStyle: "short" })} (hora de Lima) · Modelo v${pred.model_version}`;
