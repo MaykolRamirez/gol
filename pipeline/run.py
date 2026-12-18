@@ -26,6 +26,7 @@ from .export import DISCLAIMER, SCHEMA_VERSION, teams_payload, write_json
 from .models.counts import TeamCountModel
 from .models.dixon_coles import DixonColes
 from .models.elo import EloConfig, run_elo
+from .picks import BaseRates, band_of, select_match_picks
 from .predict import predict_fixtures
 from .prediction_log import append_predictions, read_log, verify_chain
 from .report import RunReport
@@ -46,6 +47,11 @@ def run(
     dc_cfg = settings.model["dixon_coles"]
     stats_cfg = settings.model.get("stats", {})
     stats_markets = stats_cfg.get("markets", {})
+    picks_cfg = settings.model.get(
+        "picks", {"min_prob": 0.62, "max_prob": 0.90, "per_match": 2, "top_n": 10}
+    )
+    labels = {"resultado": "Resultado", "goles": "Goles", **{k: c["label"] for k, c in stats_markets.items()}}
+    units = {"goals": "goles", **{k: c.get("unit", c["label"].lower()) for k, c in stats_markets.items()}}
 
     fixtures_text: dict[str, str | None] = {}
     all_predictions: list[dict] = []
@@ -67,7 +73,8 @@ def run(
 
         current = season_start_year(now)
         test_seasons = list(range(current - league.backtest_seasons, current + 1))
-        bt = evaluate.walk_forward(results, elo_pre, dc_cfg, test_seasons, stats_cfg)
+        picks_bt: list[dict] = []
+        bt = evaluate.walk_forward(results, elo_pre, dc_cfg, test_seasons, stats_cfg, picks_cfg, picks_bt)
         perf = evaluate.performance(bt)
         perf["markets"] = evaluate.market_performance(bt, stats_cfg)
         perf_leagues.append({"league": league.id, "league_name": league.name, **perf})
@@ -104,12 +111,41 @@ def run(
         preds = predict_fixtures(
             fixtures, results, dc, elo_ratings, elo_cfg, league.name,
             stat_models=stat_models, stat_labels={k: c["label"] for k, c in stats_markets.items()},
+            pick_lines={k: c.get("pick_lines", []) for k, c in stats_markets.items()},
         )
+        base_rates = BaseRates(results[results["season"] >= current - 3], stats_markets)
         reliability = evaluate.market_reliability(perf["markets"])
+        # Los mercados que en el backtest son peores que el promedio de la liga no entran al top
+        exclude = {k for k, v in reliability.items() if k != "goals" and v["level"] == "worse"}
+        pperf = evaluate.picks_performance(picks_bt, picks_cfg["top_n"], labels, exclude)
+        pperf["excluded"] = [labels.get(k, k) for k in sorted(exclude)]
+        perf_leagues[-1]["picks"] = pperf
+        if pperf.get("n"):
+            o = pperf["overall"]
+            report.info(f"{league.name} · top {picks_cfg['top_n']} semanal en el backtest: acertó "
+                        f"{o['hit_rate']:.1%} (probabilidad media {o['avg_prob']:.1%}, {o['n']} sucesos)")
         for p in preds:
             for key, block in p["stats"].items():
                 block["reliability"] = reliability.get(key)
             p["goals"]["reliability"] = reliability.get("goals")
+            chosen = select_match_picks(
+                base_rates.annotate(p.pop("_events")), picks_cfg["min_prob"], picks_cfg["max_prob"],
+                picks_cfg["per_match"], exclude, picks_cfg.get("min_lift", 0.0),
+            )
+            k = (pperf.get("shrink") or {}).get("k", 1.0)
+            p["picks"] = []
+            for e in chosen:
+                band = band_of(e.prob)
+                d = e.as_dict(p["home"], p["away"], units)
+                # "prob" publicada = corregida por el sesgo de selección; "prob_model" = la del modelo
+                d["prob_model"] = d["prob"]
+                if e.base is not None:
+                    d["prob"] = round(float(e.base + k * (e.prob - e.base)), 4)
+                p["picks"].append({
+                    **d, "band": band,
+                    "track": pperf.get("by_group_band", {}).get(f"{e.group}|{band}"),
+                    "group_label": labels.get(e.group, e.group),
+                })
         report.info(f"{league.name}: {len(preds)} próximos partidos pronosticados")
         all_predictions += preds
         all_results.append(results)
@@ -128,6 +164,17 @@ def run(
         columns=["match_id", "hg", "ag"]
     )
     live = evaluate.live_performance(log, results_all)
+    live["picks"] = evaluate.live_picks(log, results_all, stats_markets)
+
+    # ---------------------------------------------------- top global de sucesos más probables
+    candidates = [
+        {**pk, "match_id": p["id"], "home": p["home"], "away": p["away"], "kickoff": p["kickoff"],
+         "league": p["league"], "league_name": p["league_name"]}
+        for p in all_predictions for pk in p.get("picks", [])
+    ]
+    top = sorted(candidates, key=lambda c: c["prob"], reverse=True)[: picks_cfg["top_n"]]
+    for i, c in enumerate(top, 1):
+        c["rank"] = i
 
     # ---------------------------------------------------- exportación
     out = settings.paths.web_data
@@ -145,6 +192,16 @@ def run(
         "model_version": MODEL_VERSION,
         "leagues": perf_leagues,
         "live": live,
+    })
+    write_json(out / "picks.json", {
+        "schema_version": SCHEMA_VERSION,
+        "generated_at": generated_at,
+        "disclaimer": DISCLAIMER,
+        "config": picks_cfg,
+        "top": top,
+        "all": sorted(candidates, key=lambda c: c["prob"], reverse=True),
+        "backtest": {p["league"]: p.get("picks") for p in perf_leagues},
+        "live": live["picks"],
     })
     write_json(out / "teams.json", {
         "schema_version": SCHEMA_VERSION,

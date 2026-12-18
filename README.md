@@ -29,6 +29,30 @@ cada equipo en cada estadística, con más peso a lo reciente, y mide la sobredi
 tarjetas varían más de lo que predice una Poisson. Para añadir otra estadística basta con agregarla
 en `model.stats.markets` de `config/leagues.yaml`.
 
+## ⭐ Top del día
+
+Un ranking de los sucesos más probables de todos los próximos partidos (`pipeline/picks.py`).
+Las reglas se ajustan en `picks` de `config/leagues.yaml`:
+
+1. Solo líneas estándar del mercado, con probabilidad entre `min_prob` y `max_prob`.
+2. Solo sucesos en los que el modelo supera en `min_lift` (5 puntos) a su **frecuencia en la
+   liga**. "Más de 4.5 tiros a puerta" pasa casi siempre, así que un 88 % no dice nada del
+   partido. Interesa lo que el modelo ve por encima de lo habitual.
+3. Como máximo `per_match` sucesos por partido, de grupos distintos.
+4. Los mercados marcados como poco fiables en el backtest quedan fuera.
+5. **Corrección del sesgo de selección.** Al quedarse con los sucesos más probables se
+   eligen justo aquellos en que el modelo más se pasó (la "maldición del ganador"). La
+   probabilidad publicada se acerca a la frecuencia de la liga con un factor aprendido del
+   backtest.
+
+El mismo procedimiento se ejecuta semana a semana en el backtest. La web muestra cuántas
+veces ocurrieron los sucesos del top, cuánto prometía el modelo y cuánto habría acertado el
+promedio de la liga. También incluye una calculadora de combinadas, que impide mezclar dos
+sucesos del mismo partido porque no son independientes.
+
+> Que algo sea muy probable no lo convierte en buena apuesta: para ganar hay que acertar más
+> que lo que implica la cuota, y el mercado suele estar mejor informado.
+
 ## Cómo funciona
 
 ```

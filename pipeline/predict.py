@@ -19,12 +19,15 @@ from .markets import (
 from .models.counts import TeamCountModel
 from .models.dixon_coles import DixonColes
 from .models.elo import EloConfig
+from .picks import Event, goal_events, stat_events
 
 
 def stat_predictions(
-    home: str, away: str, stat_models: dict[str, TeamCountModel | None], labels: dict[str, str]
+    home: str, away: str, stat_models: dict[str, TeamCountModel | None], labels: dict[str, str],
+    events: list[Event] | None = None, pick_lines: dict[str, list[float]] | None = None,
 ) -> dict:
-    """Mercados de estadísticas (córners, tarjetas, tiros, 1.er tiempo) de un partido."""
+    """Mercados de estadísticas (córners, tarjetas, tiros, 1.er tiempo) de un partido.
+    Si se pasa `events`, añade los sucesos candidatos para el top."""
     out = {}
     for key, model in stat_models.items():
         if model is None:
@@ -35,6 +38,8 @@ def stat_predictions(
         if key == "first_half_goals":
             block["half_time"] = half_time_markets(ph, pa)
         out[key] = block
+        if events is not None:
+            events += stat_events(key, ph, pa, total, (pick_lines or {}).get(key, []))
     return out
 
 
@@ -47,6 +52,7 @@ def predict_fixtures(
     league_name: str,
     stat_models: dict[str, TeamCountModel | None] | None = None,
     stat_labels: dict[str, str] | None = None,
+    pick_lines: dict[str, list[float]] | None = None,
 ) -> list[dict]:
     stat_models = stat_models or {}
     out = []
@@ -60,8 +66,10 @@ def predict_fixtures(
             f"{t} no tiene historial reciente en la liga: se asume el nivel de un ascendido."
             for t in (row.home, row.away) if not dc.is_known(t)
         ]
-        stats = stat_predictions(row.home, row.away, stat_models, stat_labels or {})
+        events = goal_events(matrix, market, market_ou)
+        stats = stat_predictions(row.home, row.away, stat_models, stat_labels or {}, events, pick_lines)
         out.append({
+            "_events": events,  # candidatos para el top; run.py los selecciona y los quita
             "id": row.match_id,
             "league": row.league,
             "league_name": league_name,

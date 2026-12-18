@@ -17,7 +17,7 @@ def outputs(synthetic_root):
     report = run(load_settings(synthetic_root), now=NOW, offline=True)
     data = {
         name: json.loads((synthetic_root / "web" / "data" / f"{name}.json").read_text(encoding="utf-8"))
-        for name in ("predictions", "performance", "teams", "status")
+        for name in ("predictions", "performance", "teams", "status", "picks")
     }
     return report, data, synthetic_root
 
@@ -70,6 +70,36 @@ def test_stat_markets_beat_naive_in_backtest(outputs):
     cards = markets["yellow_cards"]
     assert cards["over"]["model"]["brier"] < cards["over"]["naive"]["brier"] + 0.01
     assert "over_vs_bookmaker" in markets["goals"]
+
+
+def test_top_picks(outputs):
+    _, data, root = outputs
+    picks = data["picks"]
+    top = picks["top"]
+    assert 0 < len(top) <= picks["config"]["top_n"]
+    probs = [p["prob"] for p in top]
+    assert probs == sorted(probs, reverse=True)
+    raw = [p["prob_model"] for p in top]
+    assert all(picks["config"]["min_prob"] <= p <= picks["config"]["max_prob"] for p in raw)
+    # la probabilidad publicada se corrige hacia la frecuencia de la liga, nunca hacia arriba
+    assert all(p["prob"] <= p["prob_model"] + 1e-9 for p in top if p["base"] is not None)
+    per_match = {}
+    for p in picks["all"]:
+        per_match[p["match_id"]] = per_match.get(p["match_id"], 0) + 1
+    assert max(per_match.values()) <= picks["config"]["per_match"]
+    bt = picks["backtest"]["E0"]
+    assert bt["n"] > 100
+    # en datos sintéticos (modelo bien especificado) el top debe estar calibrado
+    assert abs(bt["overall"]["hit_rate"] - bt["overall"]["avg_prob"]) < 0.05
+    # el top debe saber más que el promedio de la liga en esos mismos sucesos
+    assert bt["overall"]["hit_rate"] > bt["overall"]["avg_base"] + 0.03
+    for p in picks["all"]:
+        assert p["base"] is None or p["prob_model"] - p["base"] >= picks["config"]["min_lift"] - 1e-9
+    assert 0.3 <= bt["shrink"]["k"] <= 1.0
+    excluded_labels = set(bt["excluded"])
+    assert not any(p["group_label"] in excluded_labels for p in picks["all"])
+    log = read_log(root / "data" / "predictions" / "log.jsonl")
+    assert any(e.get("picks") for e in log)
 
 
 def test_teams_and_log(outputs):

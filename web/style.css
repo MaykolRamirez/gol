@@ -87,6 +87,21 @@ tr.best td { font-weight: 700; }
 svg text { fill: var(--muted); font-size: 11px; }
 .prose h2 { margin-top: 0; }
 .small { font-size: 13px; }
+.card.warn { border-left: 4px solid var(--away); }
+.kpis { display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 12px; margin: 8px 0; }
+.kpi { font-size: 26px; font-weight: 700; font-variant-numeric: tabular-nums; }
+.kpi-inline { font-size: 20px; font-weight: 700; color: var(--accent); }
+.pick-card { display: grid; grid-template-columns: 22px 34px 64px 1fr; gap: 8px; align-items: start;
+  background: var(--card); border: 1px solid var(--border); border-radius: 10px; padding: 12px; margin-bottom: 8px; cursor: pointer; }
+.pick-card:has(input:checked) { border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent); }
+.pick-card:has(input:disabled) { opacity: .5; cursor: not-allowed; }
+.pick-card input { margin-top: 6px; }
+.pick-rank { color: var(--muted); font-weight: 700; padding-top: 4px; }
+.pick-prob { font-size: 22px; font-weight: 800; color: var(--accent); font-variant-numeric: tabular-nums; }
+.pick-label { font-weight: 600; font-size: 15px; }
+.pick-meta { display: flex; flex-wrap: wrap; gap: 4px 14px; margin-top: 4px; }
+.chip-group { font-size: 11px; font-weight: 600; color: var(--muted); border: 1px solid var(--border); border-radius: 10px; padding: 0 6px; margin-left: 4px; }
+.combo { position: sticky; top: 92px; z-index: 4; border-color: var(--accent); }
 .badge { font-size: 11px; font-weight: 600; padding: 1px 7px; border-radius: 10px; vertical-align: middle; margin-left: 4px; cursor: help; }
 .badge.better { background: color-mix(in srgb, var(--good) 18%, transparent); color: var(--good); }
 .badge.similar { background: color-mix(in srgb, var(--draw) 20%, transparent); color: var(--muted); }

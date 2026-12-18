@@ -21,6 +21,15 @@ from .markets import implied_probs, implied_two_way, outcome_probs, over_from_to
 from .models.counts import TeamCountModel
 from .models.dixon_coles import DixonColes
 from .models.elo import EloOutcomeModel
+from .picks import (
+    BaseRates,
+    actual_values,
+    band_of,
+    goal_events,
+    resolve,
+    select_match_picks,
+    stat_events,
+)
 
 MODELS = ["dixon_coles", "elo", "naive", "bookmaker"]
 
@@ -31,11 +40,15 @@ def walk_forward(
     dc_cfg: dict,
     test_seasons: list[int],
     stats_cfg: dict | None = None,
+    picks_cfg: dict | None = None,
+    picks_out: list[dict] | None = None,
 ) -> pd.DataFrame:
     """Backtest semanal. Además de 1X2 registra, para cada partido de prueba:
     - goles: P(más de 2.5) de Dixon-Coles, del modelo ingenuo y de las cuotas;
     - cada estadística de `stats_cfg`: total esperado y P(más de la línea principal)
       del modelo de conteo y del modelo ingenuo (media y frecuencia de temporadas previas).
+    Si se pasa `picks_out`, añade ahí los destacados que se habrían publicado cada semana
+    (misma regla que en producción) y si acertaron.
     """
     stats = (stats_cfg or {}).get("markets", {})
     ridge = (stats_cfg or {}).get("ridge", 1.0)
@@ -54,6 +67,7 @@ def walk_forward(
         recent = train[train["season"] >= season - 3]
         naive_over25 = float(((recent["hg"] + recent["ag"]) > 2.5).mean())
         naive_goals = float((recent["hg"] + recent["ag"]).mean())
+        base_rates = BaseRates(recent, stats)  # frecuencias SOLO de temporadas anteriores
         naive_stats = {}
         for key, cfg in stats.items():
             tot = (recent[cfg["home"]] + recent[cfg["away"]]).dropna()
@@ -96,6 +110,7 @@ def walk_forward(
                     "goals_naive_pover": naive_over25,
                     "goals_book_pover": np.nan if bk_ou is None else bk_ou,
                 }
+                events = goal_events(matrix, p_bk, bk_ou) if picks_out is not None else []
                 for key, cfg in stats.items():
                     model = stat_models[key]
                     actual = getattr(row, cfg["home"]) + getattr(row, cfg["away"])
@@ -104,13 +119,98 @@ def walk_forward(
                     else:
                         mh, ma = model.expected(row.home, row.away)
                         exp_t = mh + ma
-                        pover = over_from_total(model.distributions(row.home, row.away)[2], cfg["main_line"])
+                        ph, pa, total = model.distributions(row.home, row.away)
+                        pover = over_from_total(total, cfg["main_line"])
+                        if picks_out is not None:
+                            events += stat_events(key, ph, pa, total, cfg.get("pick_lines", []))
                     rec |= {
                         f"{key}_actual": actual, f"{key}_exp": exp_t, f"{key}_pover": pover,
                         f"{key}_naive_exp": naive_stats[key][0], f"{key}_naive_pover": naive_stats[key][1],
                     }
                 rows.append(rec)
+                if picks_out is not None and picks_cfg:
+                    chosen = select_match_picks(
+                        base_rates.annotate(events), picks_cfg["min_prob"], picks_cfg["max_prob"],
+                        picks_cfg["per_match"], min_lift=picks_cfg.get("min_lift", 0.0),
+                    )
+                    act = actual_values(row, stats)
+                    for e in chosen:
+                        hit = resolve(e, act)
+                        if hit is None:
+                            continue
+                        picks_out.append({
+                            "week": f"{season}-{int(b):02d}", "season": season, "match_id": row.match_id,
+                            "group": e.group, "key": e.key, "prob": float(e.prob),
+                            "market": e.market, "base": e.base, "hit": bool(hit),
+                        })
     return pd.DataFrame(rows)
+
+
+def picks_performance(
+    picks: list[dict], top_n: int, stat_labels: dict[str, str], exclude: set[str] | None = None
+) -> dict:
+    """Historial del top: cuántas veces ocurrió lo que el top daba como más probable.
+    `exclude`: grupos que producción deja fuera del top (mercados poco fiables)."""
+    df = pd.DataFrame(picks)
+    if exclude and not df.empty:
+        df = df[~df["group"].isin(exclude)]
+    if df.empty:
+        return {"n": 0}
+    df["band"] = df["prob"].map(band_of)
+    # top semanal: los top_n más probables de cada semana, como se publicarían
+    df = df.sort_values(["week", "prob"], ascending=[True, False])
+    df["rank"] = df.groupby("week").cumcount() + 1
+    top = df[df["rank"] <= top_n]
+
+    def summ(g: pd.DataFrame) -> dict:
+        base = g["base"].dropna() if "base" in g else pd.Series(dtype=float)
+        return {"n": int(len(g)), "hit_rate": round(float(g["hit"].mean()), 4),
+                "avg_prob": round(float(g["prob"].mean()), 4),
+                # lo que habría acertado el promedio de la liga en esos mismos sucesos
+                "avg_base": None if base.empty else round(float(base.mean()), 4)}
+
+    # Corrección del sesgo de selección ("maldición del ganador"): al quedarse con los sucesos
+    # más probables se eligen justo aquellos en que el modelo más se pasó. Se ajusta
+    #     p_publicada = base + k · (p_modelo − base)
+    # con k estimado por mínimos cuadrados sobre los picks del backtest (0.3 ≤ k ≤ 1).
+    # Solo se aplica a predicciones FUTURAS: las métricas del backtest se publican sin ajustar.
+    sel = df.dropna(subset=["base"]) if "base" in df else df.iloc[0:0]
+    shrink = None
+    if len(sel) >= 100:
+        d = sel["prob"].to_numpy() - sel["base"].to_numpy(dtype=float)
+        r = sel["hit"].to_numpy(dtype=float) - sel["base"].to_numpy(dtype=float)
+        k = float(np.clip(np.sum(d * r) / np.sum(d * d), 0.3, 1.0)) if np.sum(d * d) > 0 else 1.0
+        shrink = {"k": round(k, 3), "n": int(len(sel))}
+
+    weeks = top.groupby("week")
+    all3 = weeks.apply(lambda g: bool(g.head(3)["hit"].all()) if len(g) >= 3 else np.nan,
+                       include_groups=False).dropna()
+    exp3 = weeks.apply(lambda g: float(np.prod(g.head(3)["prob"])) if len(g) >= 3 else np.nan,
+                       include_groups=False).dropna()
+    with_market = top.dropna(subset=["market"])
+    labels = {"resultado": "Resultado", "goles": "Goles", **stat_labels}
+    return {
+        "n": int(len(top)),
+        "weeks": int(top["week"].nunique()),
+        "top_n": top_n,
+        "shrink": shrink,
+        "overall": summ(top),
+        "by_rank": [{"rank": int(r), **summ(g)} for r, g in top.groupby("rank")],
+        "by_band": [{"band": b, **summ(g)} for b, g in top.groupby("band")],
+        "by_group": [{"group": k, "label": labels.get(k, k), **summ(g)} for k, g in top.groupby("group")],
+        "by_group_band": {
+            f"{k}|{b}": summ(g) for (k, b), g in df.groupby(["group", "band"]) if len(g) >= 20
+        },
+        "top3_all_hit": None if all3.empty else {
+            "weeks": int(len(all3)), "rate": round(float(all3.mean()), 4),
+            "expected": round(float(exp3.mean()), 4),
+        },
+        "vs_market": None if len(with_market) < 30 else {
+            "n": int(len(with_market)), "hit_rate": round(float(with_market["hit"].mean()), 4),
+            "model_prob": round(float(with_market["prob"].mean()), 4),
+            "market_prob": round(float(with_market["market"].mean()), 4),
+        },
+    }
 
 
 def market_performance(bt: pd.DataFrame, stats_cfg: dict | None) -> list[dict]:
@@ -220,6 +320,39 @@ def performance(bt: pd.DataFrame) -> dict:
         "overall": overall,
         "by_season": by_season,
         "calibration": calib,
+    }
+
+
+def live_picks(log: list[dict], results: pd.DataFrame, stats_markets: dict) -> dict:
+    """Aciertos de los sucesos del top PUBLICADOS (última versión antes del partido)."""
+    empty = {"n": 0, "hits": 0, "hit_rate": None, "avg_prob": None, "recent": []}
+    entries = [e for e in log if e.get("picks")]
+    if not entries or results.empty:
+        return empty
+    df = pd.DataFrame(entries)
+    df["predicted_at"] = pd.to_datetime(df["predicted_at"], utc=True)
+    df["kickoff"] = pd.to_datetime(df["kickoff"], utc=True)
+    df = df[df["predicted_at"] < df["kickoff"]]
+    last = df.sort_values("predicted_at").groupby("match_id").tail(1)
+    by_id = results.set_index("match_id")
+    resolved = []
+    for e in last.itertuples():
+        if e.match_id not in by_id.index:
+            continue
+        act = actual_values(by_id.loc[e.match_id], stats_markets)
+        for pk in e.picks:
+            hit = resolve(pk, act)
+            if hit is not None:
+                resolved.append({"match_id": e.match_id, "kickoff": e.kickoff.isoformat(),
+                                 "home": e.home, "away": e.away, "label": pk["label"],
+                                 "prob": pk["prob"], "hit": bool(hit)})
+    if not resolved:
+        return empty
+    hits = sum(r["hit"] for r in resolved)
+    return {
+        "n": len(resolved), "hits": hits, "hit_rate": round(hits / len(resolved), 4),
+        "avg_prob": round(float(np.mean([r["prob"] for r in resolved])), 4),
+        "recent": sorted(resolved, key=lambda r: r["kickoff"], reverse=True)[:30],
     }
 
 

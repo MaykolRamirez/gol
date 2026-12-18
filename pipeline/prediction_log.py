@@ -64,6 +64,12 @@ def append_predictions(path: Path, predictions: list[dict], predicted_at: str, m
             "expected_goals": p["expected_goals"],
             "over_2_5": p["over_2_5"],
             "btts": p["btts"],
+            # sucesos del top publicados para este partido (para auditar el historial del top)
+            "picks": [
+                {k: pk.get(k) for k in ("key", "group", "kind", "stat", "side", "line", "direction",
+                                        "prob", "label")}
+                for pk in p.get("picks", [])
+            ],
         }
         old = last_by_match.get(record["match_id"])
         if old is not None and _fingerprint(old) == _fingerprint(record):

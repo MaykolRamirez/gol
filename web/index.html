@@ -13,6 +13,7 @@
       <h1>⚽ Gol <span class="sub">pronósticos con probabilidades</span></h1>
       <nav id="tabs" role="tablist">
         <button role="tab" data-view="partidos" aria-selected="true">Próximos partidos</button>
+        <button role="tab" data-view="top">⭐ Top del día</button>
         <button role="tab" data-view="rendimiento">Rendimiento del modelo</button>
         <button role="tab" data-view="equipos">Equipos</button>
         <button role="tab" data-view="acerca">Cómo funciona</button>
@@ -29,6 +30,10 @@
         <label>Liga <select id="f-league"><option value="">Todas</option></select></label>
       </div>
       <div id="matches"></div>
+    </section>
+
+    <section id="top" class="view" hidden>
+      <div id="top-content"></div>
     </section>
 
     <section id="rendimiento" class="view" hidden>

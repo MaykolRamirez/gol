@@ -191,6 +191,111 @@ function analysis(m, scores) {
     el modelo frente a usar simplemente el promedio de la liga.</p>`;
 }
 
+// ------------------------------------------------------------------ top del día
+function renderTop(data) {
+  const box = $("top-content");
+  const leagues = Object.values(data.backtest || {}).filter((b) => b && b.n);
+  const bt = leagues[0];
+  const k = bt?.shrink?.k;
+  let html = `<article class="card warn">
+    <h2>⭐ Los sucesos más probables</h2>
+    <p>De todos los partidos de los próximos días, estos son los sucesos que el modelo ve más probables <b>y</b>
+      en los que sabe algo más que el promedio de la liga (al menos ${Math.round(data.config.min_lift * 100)} puntos por
+      encima de lo habitual). Máximo ${data.config.per_match} por partido.</p>
+    <p class="small"><b>Ojo:</b> que algo sea muy probable no lo convierte en buena apuesta. Las cuotas de los sucesos
+      probables pagan poco y las casas cobran un margen; para ganar dinero hay que acertar <em>más</em> que lo que implica
+      la cuota, y el mercado suele estar mejor informado. Esto es estadística, no asesoría de apuestas.</p>
+  </article>`;
+
+  if (bt) {
+    const o = bt.overall;
+    const t3 = bt.top3_all_hit;
+    html += `<article class="card"><h3>¿Cuánto acierta este top? (backtest)</h3>
+      <div class="kpis">
+        <div><div class="kpi">${pct(o.hit_rate, 1)}</div><div class="muted small">ocurrieron los sucesos del top (${o.n} en ${bt.weeks} semanas)</div></div>
+        <div><div class="kpi muted">${pct(o.avg_prob, 1)}</div><div class="muted small">probabilidad media que daba el modelo</div></div>
+        ${o.avg_base != null ? `<div><div class="kpi muted">${pct(o.avg_base, 1)}</div><div class="muted small">habría acertado el promedio de la liga</div></div>` : ""}
+        ${t3 ? `<div><div class="kpi">${pct(t3.rate, 0)}</div><div class="muted small">de las semanas acertó los 3 primeros a la vez</div></div>` : ""}
+      </div>
+      ${k != null && k < 0.99 ? `<p class="small muted">El top tiende a ser optimista: al elegir los sucesos más probables se eligen justo
+        aquellos en que el modelo más se pasa. Por eso la probabilidad que ves abajo ya está <b>corregida</b> (factor ${k}),
+        acercándola a la frecuencia de la liga según lo que se equivocó en el pasado.</p>` : ""}
+      ${bt.excluded?.length ? `<p class="small muted">Fuera del top por poco fiables en el backtest: ${bt.excluded.map(esc).join(", ")}.</p>` : ""}
+      <details><summary>Aciertos por posición y por tipo</summary>
+        <div class="grid2">
+          <table class="mini"><thead><tr><th>Puesto</th><th>Acierto</th><th>Prometido</th></tr></thead><tbody>
+          ${bt.by_rank.map((r) => `<tr><td>#${r.rank}</td><td>${pct(r.hit_rate)}</td><td class="muted">${pct(r.avg_prob)}</td></tr>`).join("")}
+          </tbody></table>
+          <table class="mini"><thead><tr><th>Tipo</th><th>n</th><th>Acierto</th><th>Prometido</th><th>Liga</th></tr></thead><tbody>
+          ${bt.by_group.map((g) => `<tr><td>${esc(g.label)}</td><td>${g.n}</td><td>${pct(g.hit_rate)}</td><td class="muted">${pct(g.avg_prob)}</td><td class="muted">${g.avg_base != null ? pct(g.avg_base) : "–"}</td></tr>`).join("")}
+          </tbody></table>
+        </div>
+      </details>
+    </article>`;
+  }
+
+  const live = data.live;
+  if (live?.n) {
+    html += `<article class="card"><h3>Top publicado: resultados reales</h3>
+      <p>Ocurrieron <b>${live.hits} de ${live.n}</b> (${pct(live.hit_rate, 1)}) · probabilidad media ${pct(live.avg_prob, 1)}</p>
+      <table class="mini"><tbody>${live.recent.slice(0, 10).map((r) => `<tr><td>${esc(r.label)}<br><span class="muted">${esc(r.home)} – ${esc(r.away)}</span></td>
+        <td>${pct(r.prob)}</td><td class="${r.hit ? "hit" : "miss"}">${r.hit ? "✓" : "✗"}</td></tr>`).join("")}</tbody></table></article>`;
+  }
+
+  if (!data.top.length) {
+    html += `<p class="empty">No hay sucesos que cumplan los criterios en los próximos partidos.</p>`;
+    box.innerHTML = html;
+    return;
+  }
+  html += `<div id="combo" class="card combo" hidden></div><div id="top-list">${data.top.map(pickCard).join("")}</div>`;
+  const rest = data.all.filter((c) => !data.top.some((t) => t.match_id === c.match_id && t.key === c.key));
+  if (rest.length) html += `<details class="card"><summary>Ver ${rest.length} candidatos más</summary>${rest.map(pickCard).join("")}</details>`;
+  box.innerHTML = html;
+
+  // calculadora de combinadas
+  const all = [...data.top, ...rest];
+  box.querySelectorAll("input.pick").forEach((cb) => cb.addEventListener("change", () => updateCombo(all)));
+}
+
+function pickCard(p, i) {
+  const id = `${p.match_id}|${p.key}`;
+  const track = p.track ? `<span>Sucesos parecidos en el backtest: <b>${pct(p.track.hit_rate)}</b> de ${p.track.n}</span>` : "";
+  return `<label class="pick-card">
+    <input type="checkbox" class="pick" value="${esc(id)}" data-match="${esc(p.match_id)}">
+    <div class="pick-rank">${p.rank ? `#${p.rank}` : ""}</div>
+    <div class="pick-prob">${pct(p.prob)}</div>
+    <div class="pick-body">
+      <div class="pick-label">${esc(p.label)} <span class="chip-group">${esc(p.group_label)}</span></div>
+      <div class="muted small">${esc(p.home)} vs ${esc(p.away)} · ${fmtDate(p.kickoff, { weekday: "short", day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" })}</div>
+      <div class="pick-meta small">
+        ${p.base != null ? `<span>Promedio de la liga: <b>${pct(p.base)}</b></span>` : ""}
+        ${p.market != null ? `<span>Casas de apuestas: <b>${pct(p.market)}</b></span>` : ""}
+        ${p.prob_model != null && Math.abs(p.prob_model - p.prob) > 0.005 ? `<span class="muted">Modelo sin corregir: ${pct(p.prob_model)}</span>` : ""}
+        ${track}
+      </div>
+    </div>
+  </label>`;
+}
+
+function updateCombo(all) {
+  const checked = [...document.querySelectorAll("input.pick:checked")];
+  const combo = $("combo");
+  // dos sucesos del mismo partido no son independientes: se desactiva el resto de ese partido
+  const used = new Set(checked.map((c) => c.dataset.match));
+  document.querySelectorAll("input.pick").forEach((cb) => {
+    cb.disabled = !cb.checked && used.has(cb.dataset.match);
+  });
+  if (!checked.length) { combo.hidden = true; return; }
+  const sel = checked.map((c) => all.find((p) => `${p.match_id}|${p.key}` === c.value)).filter(Boolean);
+  const prob = sel.reduce((acc, p) => acc * p.prob, 1);
+  const fair = 1 / prob;
+  combo.hidden = false;
+  combo.innerHTML = `<b>Combinada de ${sel.length}:</b> probabilidad de acertar todas <span class="kpi-inline">${pct(prob, 1)}</span>
+    · cuota "justa" ≈ <b>${fair.toFixed(2)}</b>
+    <div class="small muted">Supone que los partidos son independientes. Cada suceso que añades multiplica el riesgo:
+      con ${sel.length} sucesos fallarás ${pct(1 - prob, 0)} de las veces. Una casa de apuestas pagará menos que la cuota justa.</div>`;
+}
+
 // ------------------------------------------------------------------ rendimiento
 function renderPerformance(perf) {
   let html = "";
@@ -371,6 +476,7 @@ async function main() {
   setupTabs();
   try {
     const [pred, perf, teams] = await Promise.all([load("predictions"), load("performance"), load("teams")]);
+    load("picks").then(renderTop).catch(() => ($("top-content").innerHTML = `<p class="empty">Aún no hay top disponible.</p>`));
     $("disclaimer").textContent = pred.disclaimer;
     $("meta").textContent = `Actualizado: ${fmtDate(pred.generated_at, { dateStyle: "long", timeStyle: "short" })} (hora de Lima) · Modelo v${pred.model_version}`;
     renderMatches(pred);

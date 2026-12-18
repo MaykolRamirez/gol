@@ -35,11 +35,25 @@ model:
   stats:
     ridge: 1.0
     markets:
-      corners:         {label: Córners,            home: corners_h, away: corners_a, main_line: 9.5}
-      yellow_cards:    {label: Tarjetas amarillas, home: yellow_h,  away: yellow_a,  main_line: 3.5}
-      shots:           {label: Tiros,              home: shots_h,   away: shots_a,   main_line: 24.5}
-      shots_on_target: {label: Tiros a puerta,     home: sot_h,     away: sot_a,     main_line: 8.5}
-      first_half_goals: {label: Goles en el 1.er tiempo, home: ht_hg, away: ht_ag,  main_line: 0.5}
+      # pick_lines: líneas estándar del mercado que pueden entrar al top de destacados
+      corners:         {label: Córners,            unit: córners,        home: corners_h, away: corners_a, main_line: 9.5,
+                        pick_lines: [8.5, 9.5, 10.5, 11.5]}
+      yellow_cards:    {label: Tarjetas amarillas, unit: amarillas,      home: yellow_h,  away: yellow_a,  main_line: 3.5,
+                        pick_lines: [2.5, 3.5, 4.5, 5.5]}
+      shots:           {label: Tiros,              unit: tiros,          home: shots_h,   away: shots_a,   main_line: 24.5,
+                        pick_lines: [22.5, 24.5, 26.5]}
+      shots_on_target: {label: Tiros a puerta,     unit: tiros a puerta, home: sot_h,     away: sot_a,     main_line: 8.5,
+                        pick_lines: [6.5, 7.5, 8.5, 9.5]}
+      first_half_goals: {label: Goles en el 1.er tiempo, unit: goles en el 1.er tiempo, home: ht_hg, away: ht_ag,
+                         main_line: 0.5, pick_lines: [0.5, 1.5]}
+
+  # Top de sucesos más probables (ver pipeline/picks.py)
+  picks:
+    min_prob: 0.62    # por debajo no se considera "probable"
+    max_prob: 0.92    # por encima es casi seguro y no aporta información
+    min_lift: 0.05    # el modelo debe darle al menos 5 puntos más que su frecuencia en la liga
+    per_match: 2      # máximo de sucesos por partido en el top
+    top_n: 10         # tamaño del top
   elo:
     k: 20
     home_adv: 60
