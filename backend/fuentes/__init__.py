@@ -1,1 +1,1 @@
-"""Fuentes de datos: API-Football, The Odds API y la fuente simulada (demo)."""
+"""Fuentes de datos: football-data.org, API-Football, football-data.co.uk (estadísticas) y la simulada (demo)."""

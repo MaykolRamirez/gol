@@ -1,0 +1,18 @@
+{
+  "_nota": "Tickets sin dinero: combinaciones de pronósticos que pasan los filtros, de partidos distintos. Cada estrategia arma como mucho max_por_dia tickets al día. Un ticket lleva de 1 a max_legs jugadas: solo las que caben sin que su probabilidad conjunta baje de ticket_min_prob. Si no hay jugadas que lo merezcan, ese día no hay ticket.",
+  "leg_min_prob": 0.8,
+  "ticket_min_prob": 0.65,
+  "min_lift": 0.0,
+  "max_legs": 4,
+  "max_por_dia": 1,
+  "minutos_antes": 15,
+  "estrategias": [
+    {"id": "seguro", "nombre": "Seguro", "descripcion": "Las jugadas más probables de partidos distintos"},
+    {"id": "goles", "nombre": "Solo goles", "descripcion": "Más/menos goles y ambos marcan", "mercados": ["GOLES", "AMBOS"]},
+    {"id": "resultado", "nombre": "Solo resultado", "descripcion": "Quién gana o no pierde (1X2 y doble oportunidad)", "mercados": ["1X2", "DC"]},
+    {"id": "estadisticas", "nombre": "Córners y tiros", "descripcion": "Solo córners, tiros y tiros a puerta", "mercados": ["CORNERS", "TIROS", "TIROS_PUERTA"]},
+    {"id": "disciplina", "nombre": "Faltas y tarjetas", "descripcion": "Solo faltas y tarjetas amarillas", "mercados": ["FALTAS", "TARJETAS"]},
+    {"id": "sorpresa", "nombre": "Lo que nadie imagina", "descripcion": "Jugadas que la liga ve poco probables y el modelo sí (al menos 15 puntos por encima)",
+     "orden": "lift", "min_lift": 0.15, "leg_min_prob": 0.7, "ticket_min_prob": 0.55}
+  ]
+}

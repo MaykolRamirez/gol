@@ -1,0 +1,9 @@
+{
+  "_nota": "Variantes en sombra: otras versiones de los filtros que se evalúan sobre los mismos pronósticos guardados. No generan tickets ni cambian nada; solo permiten comparar en Rendimiento si otra configuración habría acertado más. Cada valor que falte se toma de filtros.json.",
+  "variantes": [
+    {"id": "exigente", "nombre": "Más exigente", "descripcion": "Más probabilidad, más lift y más puntuación", "prob_min": 0.65, "lift_min": 0.08, "puntuacion_min": 70},
+    {"id": "probables", "nombre": "Solo muy probables", "descripcion": "Prioriza acertar aunque aporte poco sobre la liga", "prob_min": 0.7, "lift_min": 0.02},
+    {"id": "lift", "nombre": "Mucho lift", "descripcion": "Lo que más se sale de lo normal en la liga", "prob_min": 0.58, "lift_min": 0.12},
+    {"id": "sin_capa3", "nombre": "Sin capa 3", "descripcion": "Igual que la oficial, pero sin revisar los últimos partidos de cada equipo", "ignorar_capa3": true}
+  ]
+}

@@ -5,10 +5,10 @@ repositorio: una tabla por archivo JSONL en estado/ (una fila por línea, siempr
 orden). Cada ejecución:
 
     cargar()   → reconstruye la base de datos SQLite de trabajo desde estado/
-    ...        → el ciclo de siempre (partidos, cuotas, análisis, boletos)
+    ...        → el ciclo de siempre (partidos, estadísticas, análisis, tickets)
     guardar()  → vuelca la base de datos a estado/ y el bot hace commit
 
-Al ser texto ordenado, cada commit muestra exactamente qué cambió (un boleto nuevo, una cuota...).
+Al ser texto ordenado, cada commit muestra exactamente qué cambió (un ticket nuevo, un resultado...).
 
 La caché de respuestas de las APIs no va al repositorio (son datos de terceros y se pueden volver
 a pedir): se guarda en datos/ y GitHub Actions la conserva entre ejecuciones con actions/cache.
@@ -23,24 +23,31 @@ from . import config, db
 TABLAS = {
     "competiciones": "id",
     "partidos": "id",
-    "cuotas": "id",
+    "estadisticas": "partido_id",
     "analisis": "partido_id",
+    "pronosticos": "id",
+    "tickets": "id",
+    "ticket_items": "id",
+    "config_historial": "id",
+    "consumo_api": "fecha, fuente",
+    "eventos": "id",
+    "estado": "clave",
+    # Archivo de la Temporada 1 (con cuotas): no cambia más.
     "selecciones": "id",
     "temporadas": "id",
     "boletos": "id",
     "boleto_items": "id",
     "bankroll_mov": "id",
-    "config_historial": "id",
-    "consumo_api": "fecha, fuente",
-    "eventos": "id",
-    "estado": "clave",
 }
+# Tablas de versiones anteriores: su archivo se borra de estado/ (sigue en el historial de git).
+OBSOLETAS = ("cuotas",)
 
 # Marcas de hora que cambian en cada ejecución aunque el dato no cambie. Nadie las lee, así que
 # se guardan con un valor fijo: si no, cada commit reescribiría miles de líneas.
 VOLATILES = {
     "partidos": {"actualizado": None},
     "selecciones": {"actualizada_en": None},
+    "pronosticos": {"actualizado_en": None},
     "analisis": {"fecha": ""},
 }
 
@@ -97,6 +104,8 @@ def guardar(carpeta: Path | None = None) -> None:
             if fijos:
                 filas = [{**f, **fijos} for f in filas]
             _escribir_jsonl(_archivo(tabla, carpeta), filas)
+        for tabla in OBSOLETAS:
+            _archivo(tabla, carpeta).unlink(missing_ok=True)
         _escribir_jsonl(config.ARCHIVO_CACHE, db.filas(c, "SELECT * FROM cache_api ORDER BY clave"))
 
 

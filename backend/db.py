@@ -18,7 +18,7 @@ CREATE TABLE IF NOT EXISTS competiciones(
   confianza TEXT NOT NULL DEFAULT 'amarilla',
   calendario TEXT NOT NULL DEFAULT 'europeo',
   activa INTEGER NOT NULL DEFAULT 0,
-  odds_api TEXT
+  uk TEXT
 );
 
 CREATE TABLE IF NOT EXISTS partidos(
@@ -40,18 +40,20 @@ CREATE TABLE IF NOT EXISTS partidos(
 CREATE INDEX IF NOT EXISTS ix_partidos_fecha ON partidos(fecha_utc);
 CREATE INDEX IF NOT EXISTS ix_partidos_comp ON partidos(competicion_id, estado);
 
-CREATE TABLE IF NOT EXISTS cuotas(
-  id INTEGER PRIMARY KEY AUTOINCREMENT,
-  partido_id INTEGER NOT NULL,
-  mercado TEXT NOT NULL,
-  seleccion TEXT NOT NULL,
-  linea REAL NOT NULL DEFAULT 0,
-  cuota REAL NOT NULL,
-  casa TEXT NOT NULL,
-  fuente TEXT NOT NULL,
-  tomada_en TEXT NOT NULL
+-- Estadísticas de cada partido jugado (football-data.co.uk). Las cuotas de cierre solo se
+-- guardan como referencia: el modelo no las usa.
+CREATE TABLE IF NOT EXISTS estadisticas(
+  partido_id INTEGER PRIMARY KEY,
+  corners_l INTEGER, corners_v INTEGER,
+  faltas_l INTEGER, faltas_v INTEGER,
+  amarillas_l INTEGER, amarillas_v INTEGER,
+  rojas_l INTEGER, rojas_v INTEGER,
+  tiros_l INTEGER, tiros_v INTEGER,
+  tiros_puerta_l INTEGER, tiros_puerta_v INTEGER,
+  goles_1t_l INTEGER, goles_1t_v INTEGER,
+  cierre_local REAL, cierre_empate REAL, cierre_visitante REAL,
+  cierre_mas25 REAL, cierre_menos25 REAL
 );
-CREATE INDEX IF NOT EXISTS ix_cuotas ON cuotas(partido_id, mercado, seleccion, linea, casa);
 
 CREATE TABLE IF NOT EXISTS analisis(
   partido_id INTEGER PRIMARY KEY,
@@ -61,9 +63,62 @@ CREATE TABLE IF NOT EXISTS analisis(
   motivo TEXT,
   lambda_local REAL,
   lambda_visitante REAL,
-  version_filtros INTEGER
+  version_filtros INTEGER,
+  esperados TEXT
 );
 
+-- Pronósticos sin cuotas (desde la v2). base = frecuencia en la liga; lift = prob - base;
+-- ok3 = pasó la capa 3. Se guardan todos los de prob >= guardar_desde, pasen o no, para poder
+-- evaluar después las variantes en sombra sobre los mismos datos.
+CREATE TABLE IF NOT EXISTS pronosticos(
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  partido_id INTEGER NOT NULL,
+  mercado TEXT NOT NULL,
+  seleccion TEXT NOT NULL,
+  linea REAL NOT NULL DEFAULT 0,
+  prob REAL NOT NULL,
+  base REAL,
+  lift REAL,
+  esperado REAL,
+  puntuacion REAL,
+  ok3 INTEGER NOT NULL DEFAULT 0,
+  estado TEXT NOT NULL,
+  capa INTEGER,
+  motivo TEXT,
+  principal INTEGER NOT NULL DEFAULT 0,
+  version_filtros INTEGER,
+  actualizado_en TEXT,
+  resultado TEXT,
+  UNIQUE(partido_id, mercado, seleccion, linea)
+);
+CREATE INDEX IF NOT EXISTS ix_pronosticos_partido ON pronosticos(partido_id);
+
+CREATE TABLE IF NOT EXISTS tickets(
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  estrategia TEXT NOT NULL,
+  dia TEXT NOT NULL,
+  prob REAL NOT NULL,
+  estado TEXT NOT NULL,
+  version_filtros INTEGER,
+  creado_en TEXT NOT NULL,
+  resuelto_en TEXT,
+  anulado_motivo TEXT
+);
+
+CREATE TABLE IF NOT EXISTS ticket_items(
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  ticket_id INTEGER NOT NULL REFERENCES tickets(id),
+  pronostico_id INTEGER,
+  partido_id INTEGER NOT NULL,
+  mercado TEXT NOT NULL,
+  seleccion TEXT NOT NULL,
+  linea REAL NOT NULL DEFAULT 0,
+  prob REAL NOT NULL,
+  base REAL,
+  resultado TEXT
+);
+
+-- Archivo de la Temporada 1 (con cuotas y bankroll virtual): solo lectura desde la v2.
 CREATE TABLE IF NOT EXISTS selecciones(
   id INTEGER PRIMARY KEY AUTOINCREMENT,
   partido_id INTEGER NOT NULL,
@@ -203,6 +258,8 @@ COLUMNAS_NUEVAS = [
     ("partidos", "marcador_manual", "INTEGER NOT NULL DEFAULT 0"),
     ("selecciones", "prob_mercado", "REAL"),
 ]
+# Columnas que ya no se usan: se quitan de bases de datos antiguas.
+COLUMNAS_ANTIGUAS = [("competiciones", "odds_api")]
 
 
 def iniciar() -> None:
@@ -212,6 +269,9 @@ def iniciar() -> None:
             existentes = {r["name"] for r in c.execute(f"PRAGMA table_info({tabla})")}
             if columna not in existentes:
                 c.execute(f"ALTER TABLE {tabla} ADD COLUMN {columna} {tipo}")
+        for tabla, columna in COLUMNAS_ANTIGUAS:
+            if columna in {r["name"] for r in c.execute(f"PRAGMA table_info({tabla})")}:
+                c.execute(f"ALTER TABLE {tabla} DROP COLUMN {columna}")
 
 
 def filas(c: sqlite3.Connection, sql: str, params: tuple = ()) -> list[dict]:

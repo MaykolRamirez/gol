@@ -11,13 +11,13 @@ on:
         description: "Qué hacer (ciclo = actualizar ahora)"
         type: choice
         default: ciclo
-        options: [ciclo, cuota, marcador, anular, temporada]
+        options: [ciclo, marcador, anular]
       id:
-        description: "Número: de la selección (cuota), del partido (marcador) o del boleto (anular)"
+        description: "Número: del partido (marcador) o del ticket (anular)"
         required: false
         default: ""
       valor:
-        description: "La cuota (1.95), el marcador (2-1) o el nombre de la nueva temporada"
+        description: "El marcador (2-1), solo para marcador"
         required: false
         default: ""
       motivo:
@@ -67,9 +67,7 @@ jobs:
           MODO: real
           FUENTE_PARTIDOS: ${{ vars.FUENTE_PARTIDOS || 'football_data' }}
           FOOTBALL_DATA_KEY: ${{ secrets.FOOTBALL_DATA_KEY }}
-          ODDS_API_KEY: ${{ secrets.ODDS_API_KEY }}
           API_FOOTBALL_KEY: ${{ secrets.API_FOOTBALL_KEY }}
-          ODDS_API_DIA_RENOVACION: ${{ vars.ODDS_API_DIA_RENOVACION }}
           ZONA_HORARIA_UTC: ${{ vars.ZONA_HORARIA_UTC }}
           # Las entradas del formulario pasan como variables, nunca dentro del comando.
           ACCION: ${{ inputs.accion || 'ciclo' }}

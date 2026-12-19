@@ -1,32 +1,32 @@
 {
-  "version": "v1.0",
-  "mercados_activos": ["1X2", "DNB", "GOLES", "AMBOS"],
+  "version": "v2.0",
+  "_nota": "Pronósticos solo con estadística, sin cuotas. lift = probabilidad del modelo menos la frecuencia con que pasa lo mismo en esa liga esta temporada.",
+  "mercados_activos": ["1X2", "DC", "GOLES", "AMBOS", "CORNERS", "FALTAS", "TARJETAS", "TIROS", "TIROS_PUERTA"],
+  "lineas": {
+    "GOLES": [1.5, 2.5, 3.5],
+    "CORNERS": [7.5, 8.5, 9.5, 10.5, 11.5, 12.5],
+    "FALTAS": [18.5, 20.5, 22.5, 24.5, 26.5, 28.5],
+    "TARJETAS": [2.5, 3.5, 4.5, 5.5, 6.5],
+    "TIROS": [20.5, 22.5, 24.5, 26.5, 28.5],
+    "TIROS_PUERTA": [6.5, 7.5, 8.5, 9.5, 10.5]
+  },
   "modelo": {
     "vida_media_dias": 90,
     "suavizado": 3,
-    "peso_otras_competiciones": 0.6,
-    "peso_mercado": 0.0
+    "suavizado_estadisticas": 10,
+    "confianza_modelo": 0.75,
+    "confianza_por_mercado": {"GOLES": 0.6, "AMBOS": 0.5},
+    "peso_otras_competiciones": 0.6
   },
   "capa1": {
     "min_partidos_equipo": 8,
-    "min_casas": 3,
-    "caida_cuota_trampa": 0.12,
+    "min_partidos_estadisticas": 6,
     "excluir_confianza_roja_abiertas": true
   },
   "capa2": {
-    "prob_min": 0.55,
-    "ventaja_min": 0.04,
-    "ventaja_max_valida": 0.15,
-    "cuota_min": 1.5,
-    "cuota_max": 2.3,
-    "max_diferencia_mercado": 0.12,
-    "factor_estabilidad": 0.95
-  },
-  "combinables": {
-    "prob_min": 0.65,
-    "cuota_min": 1.35,
-    "cuota_max": 1.65,
-    "solo_confianza_verde": true
+    "prob_min": 0.6,
+    "prob_max": 0.92,
+    "lift_min": 0.05
   },
   "capa3": {
     "partidos_recientes": 10,
@@ -35,21 +35,27 @@
     "frecuencia_min": 0.55,
     "ambos_tasa_marca": 0.65,
     "ambos_tasa_concede": 0.6,
-    "resultado_diferencia_lambda": 0.35
+    "resultado_diferencia_lambda": 0.35,
+    "doble_oportunidad_diferencia_lambda": 0.0
   },
   "capa4": {
-    "puntuacion_min": 70,
+    "puntuacion_min": 65,
     "minutos_alineacion": 60
   },
+  "capa5": {
+    "max_por_partido": 2
+  },
   "puntuacion": {
-    "peso_prob": 0.4,
-    "peso_ventaja": 0.35,
-    "peso_confianza": 0.25,
-    "prob_cero": 0.5,
-    "prob_uno": 0.68,
-    "ventaja_cero": 0.02,
-    "ventaja_uno": 0.09,
-    "ventaja_tope": 0.12,
+    "peso_prob": 0.45,
+    "peso_lift": 0.35,
+    "peso_confianza": 0.2,
+    "prob_cero": 0.55,
+    "prob_uno": 0.85,
+    "lift_cero": 0.0,
+    "lift_uno": 0.15,
     "partidos_confianza_total": 12
-  }
+  },
+  "casi_margen": 0.03,
+  "guardar_desde": 0.55,
+  "frecuencia_liga_min_partidos": 30
 }
