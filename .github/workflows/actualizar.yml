@@ -53,7 +53,7 @@ jobs:
       # Respuestas de las APIs: no se suben al repositorio (son de terceros). Si la caché se
       # pierde no pasa nada: se vuelven a pedir respetando los cupos.
       - name: Restaurar caché de las APIs
-        uses: actions/cache@v4
+        uses: actions/cache@v6
         with:
           path: datos/cache_api.jsonl
           key: cache-api-${{ github.run_id }}
