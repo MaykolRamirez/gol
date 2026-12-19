@@ -98,6 +98,53 @@ def test_accion_con_error_no_toca_el_historial(entorno):
     assert _contenido(entorno / "estado") == antes
 
 
+def test_partido_con_boleto_se_consulta_antes_de_empezar(entorno, monkeypatch):
+    """La cuota de cierre (CLV) necesita una consulta de cuotas cerca del inicio, aunque la selección ya no sea candidata."""
+    from datetime import timedelta
+
+    from backend import reloj
+    from backend.servicios import recolector
+
+    assert ejecutar.main([]) == 0
+    persistencia.cargar()
+    with tx() as c:
+        con_odds = filas(c, """SELECT bi.partido_id, co.id AS comp, co.odds_api FROM boleto_items bi
+                               JOIN partidos p ON p.id=bi.partido_id JOIN competiciones co ON co.id=p.competicion_id
+                               WHERE co.odds_api IS NOT NULL ORDER BY bi.id""")
+        assert con_odds, "el demo debería apostar en alguna liga con The Odds API"
+        objetivo = con_odds[0]
+        dentro_de_una_hora = reloj.iso(reloj.ahora() + timedelta(hours=1))
+        c.execute("UPDATE partidos SET fecha_utc=?, estado='NS' WHERE id=?", (dentro_de_una_hora, objetivo["partido_id"]))
+        c.execute("UPDATE selecciones SET estado='no' WHERE partido_id=?", (objetivo["partido_id"],))
+        # que no cuente como "primera lectura": ya tiene cuotas de The Odds API
+        c.execute("""INSERT INTO cuotas(partido_id, mercado, seleccion, linea, cuota, casa, fuente, tomada_en)
+                     SELECT id, '1X2', 'local', 0, 2.0, 'X', 'odds_api', ? FROM partidos
+                     WHERE estado='NS' AND fecha_utc>?""", (reloj.iso(), reloj.iso()))
+
+    llamadas = []
+
+    class OddsFalsa:
+        def __init__(self, *a, **k):
+            pass
+
+        def deportes(self):
+            return []
+
+        def cuotas(self, deporte, ttl_minutos=120):
+            llamadas.append((deporte, ttl_minutos))
+            return []
+
+    monkeypatch.setattr(config, "MODO", "real")
+    monkeypatch.setattr(config, "ODDS_API_KEY", "prueba")
+    monkeypatch.setattr(recolector, "OddsApi", OddsFalsa)
+    assert recolector.guardar_cuotas_odds_api() == []
+    assert llamadas, "no se consultaron cuotas para el partido con boleto"
+    assert (objetivo["odds_api"], recolector.TTL_BOLETO_MINUTOS) in llamadas
+    # las de boletos van primero, por si el cupo del día se acaba
+    ttls = [t for _, t in llamadas]
+    assert ttls == sorted(ttls, key=lambda t: t != recolector.TTL_BOLETO_MINUTOS)
+
+
 def test_la_web_solo_pide_archivos_que_se_publican():
     js = (RAIZ / "web" / "app.js").read_text(encoding="utf-8")
     assert "/api/" not in js, "la web estática no puede llamar al servidor antiguo"

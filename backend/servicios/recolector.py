@@ -14,6 +14,9 @@ from ..fuentes.odds_api import OddsApi
 from ..motor import mercados
 
 ESTADOS_CERRADOS = tuple(mercados.FINALES | mercados.ANULADOS)
+# Menos que la hora entre ejecuciones de GitHub Actions: un partido con boleto se vuelve a consultar
+# en cada ejecución de sus últimas 3 horas (unas 3 consultas, 6 créditos, por competición y día).
+TTL_BOLETO_MINUTOS = 45
 
 
 def fuente():
@@ -144,12 +147,19 @@ def _proximos(c, horas: int = 24) -> list[dict]:
                  (reloj.iso(ahora), reloj.iso(ahora + timedelta(hours=horas))))
 
 
+def _con_boleto_abierto(c) -> set[int]:
+    """Partidos de boletos que todavía no empezaron: necesitan cuotas recientes para la cuota de cierre (CLV)."""
+    return {r["partido_id"] for r in filas(c, """
+        SELECT DISTINCT bi.partido_id FROM boleto_items bi JOIN boletos b ON b.id=bi.boleto_id
+        WHERE b.estado='abierto' AND bi.cierre_calculado=0""")}
+
+
 def guardar_cuotas(f) -> list[str]:
     """Una consulta por competición y fecha trae las cuotas de todos sus partidos.
 
     Para ahorrar consultas, un grupo solo se pide si:
     - todavía no tiene ninguna cuota (primera lectura del día), o
-    - tiene una candidata (pasa, casi pasa, sospechosa o sin cuota) que empieza en menos de 3 horas.
+    - tiene una candidata (pasa, casi pasa, sospechosa o sin cuota) o un boleto abierto que empieza en menos de 3 horas.
     """
     avisos = []
     ahora = reloj.ahora()
@@ -161,6 +171,7 @@ def guardar_cuotas(f) -> list[str]:
               AND partido_id IN (SELECT id FROM partidos WHERE estado='NS' AND fecha_utc>?)""", (reloj.iso(ahora),))}
         candidatos = {r["partido_id"] for r in filas(c, """
             SELECT DISTINCT partido_id FROM selecciones WHERE estado IN ('pasa','casi','sospechosa','sin_cuota')""")}
+        candidatos |= _con_boleto_abierto(c)
     ids = {p["id"] for p in proximos}
     grupos = {}
     for p in proximos:
@@ -218,7 +229,10 @@ def guardar_cuotas_odds_api() -> list[str]:
 
     Para que los créditos alcancen el mes, una competición solo se consulta si:
     - sus próximos partidos todavía no tienen cuotas de esta fuente, o
-    - tiene una candidata que empieza en menos de 3 horas (para la cuota de cierre).
+    - tiene una candidata que empieza en menos de 3 horas, o
+    - tiene un boleto abierto que empieza en menos de 3 horas. Estas van primero (por si el cupo
+      del día se acaba) y se piden en cada ejecución, para que la cuota de cierre sea de verdad
+      la de cerca del inicio y el CLV se pueda medir.
     """
     if not config.ODDS_API_KEY or config.MODO == "demo":
         return []
@@ -241,16 +255,26 @@ def guardar_cuotas_odds_api() -> list[str]:
               AND partido_id IN (SELECT id FROM partidos WHERE estado='NS' AND fecha_utc>?)""", (reloj.iso(ahora),))}
         en_juego = {r["partido_id"] for r in filas(c, """
             SELECT DISTINCT partido_id FROM selecciones WHERE estado IN ('pasa','casi','sospechosa','sin_cuota')""")}
-    for comp_id, comp in comps.items():
+        apostados = _con_boleto_abierto(c)
+
+    def boleto_cerca(comp_id: int) -> bool:
+        return any(p["competicion_id"] == comp_id and p["id"] in apostados and p["fecha_utc"] <= pronto for p in proximos)
+
+    for comp_id, comp in sorted(comps.items(), key=lambda kv: not boleto_cerca(kv[0])):
         candidatos = [p for p in proximos if p["competicion_id"] == comp_id]
         if not candidatos:
             continue
         primera_vez = all(p["id"] not in con_cuota for p in candidatos)
-        candidata_cerca = any(p["id"] in en_juego and p["fecha_utc"] <= pronto for p in candidatos)
+        apostado = boleto_cerca(comp_id)
+        candidata_cerca = apostado or any(p["id"] in en_juego and p["fecha_utc"] <= pronto for p in candidatos)
         if not (primera_vez or candidata_cerca):
             continue
+        if apostado:
+            ttl = TTL_BOLETO_MINUTOS
+        else:
+            ttl = 720 if primera_vez and not candidata_cerca else 90
         try:
-            eventos = api.cuotas(comp["odds_api"], ttl_minutos=720 if primera_vez and not candidata_cerca else 90)
+            eventos = api.cuotas(comp["odds_api"], ttl_minutos=ttl)
         except ErrorFuente as e:
             avisos.append(f"{comp['nombre']} (The Odds API): {e}")
             continue
