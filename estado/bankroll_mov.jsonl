@@ -1,0 +1,12 @@
+{"id":1,"temporada_id":1,"fecha":"2026-11-09T15:56:53Z","tipo":"inicio","monto":1000.0,"saldo":1000.0,"boleto_id":null,"detalle":"Bankroll virtual inicial"}
+{"id":2,"temporada_id":1,"fecha":"2026-11-29T14:16:55Z","tipo":"apuesta","monto":-10.0,"saldo":990.0,"boleto_id":1,"detalle":"Boleto #1"}
+{"id":3,"temporada_id":1,"fecha":"2026-11-30T16:55:53Z","tipo":"apuesta","monto":-19.8,"saldo":970.2,"boleto_id":2,"detalle":"Boleto #2"}
+{"id":4,"temporada_id":1,"fecha":"2026-11-30T16:55:54Z","tipo":"apuesta","monto":-19.8,"saldo":950.4,"boleto_id":3,"detalle":"Boleto #3"}
+{"id":5,"temporada_id":1,"fecha":"2026-12-01T20:52:21Z","tipo":"pago","monto":32.67,"saldo":983.07,"boleto_id":2,"detalle":"Pago del boleto #2"}
+{"id":6,"temporada_id":1,"fecha":"2026-12-05T12:15:55Z","tipo":"apuesta","monto":-19.66,"saldo":963.41,"boleto_id":4,"detalle":"Boleto #4"}
+{"id":7,"temporada_id":1,"fecha":"2026-12-05T12:15:56Z","tipo":"apuesta","monto":-19.66,"saldo":943.75,"boleto_id":5,"detalle":"Boleto #5"}
+{"id":8,"temporada_id":1,"fecha":"2026-12-06T00:04:08Z","tipo":"pago","monto":29.49,"saldo":973.24,"boleto_id":4,"detalle":"Pago del boleto #4"}
+{"id":9,"temporada_id":1,"fecha":"2026-12-06T00:04:08Z","tipo":"pago","monto":32.44,"saldo":1005.68,"boleto_id":5,"detalle":"Pago del boleto #5"}
+{"id":10,"temporada_id":1,"fecha":"2026-12-12T12:05:11Z","tipo":"apuesta","monto":-20.11,"saldo":985.57,"boleto_id":6,"detalle":"Boleto #6"}
+{"id":11,"temporada_id":1,"fecha":"2026-12-12T12:05:13Z","tipo":"apuesta","monto":-20.11,"saldo":965.46,"boleto_id":7,"detalle":"Boleto #7"}
+{"id":12,"temporada_id":1,"fecha":"2026-12-19T20:49:24Z","tipo":"pago","monto":34.39,"saldo":999.85,"boleto_id":6,"detalle":"Pago del boleto #6"}

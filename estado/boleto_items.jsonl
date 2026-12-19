@@ -1,0 +1,8 @@
+{"id":1,"boleto_id":1,"seleccion_id":1534,"partido_id":564758,"mercado":"GOLES","seleccion":"menos","linea":3.5,"cuota_tomada":1.42,"cuota_cierre":null,"cierre_calculado":1,"prob_modelo":0.7623,"resultado":"gana"}
+{"id":2,"boleto_id":1,"seleccion_id":1599,"partido_id":559615,"mercado":"GOLES","seleccion":"menos","linea":3.5,"cuota_tomada":1.42,"cuota_cierre":null,"cierre_calculado":1,"prob_modelo":0.7453,"resultado":"pierde"}
+{"id":3,"boleto_id":2,"seleccion_id":2728,"partido_id":564763,"mercado":"GOLES","seleccion":"menos","linea":2.5,"cuota_tomada":1.65,"cuota_cierre":1.65,"cierre_calculado":1,"prob_modelo":0.661,"resultado":"gana"}
+{"id":4,"boleto_id":3,"seleccion_id":2737,"partido_id":567359,"mercado":"AMBOS","seleccion":"no","linea":0.0,"cuota_tomada":1.7,"cuota_cierre":null,"cierre_calculado":1,"prob_modelo":0.6341,"resultado":"pierde"}
+{"id":5,"boleto_id":4,"seleccion_id":3667,"partido_id":560674,"mercado":"1X2","seleccion":"local","linea":0.0,"cuota_tomada":1.5,"cuota_cierre":1.5,"cierre_calculado":1,"prob_modelo":0.7044,"resultado":"gana"}
+{"id":6,"boleto_id":5,"seleccion_id":3874,"partido_id":559604,"mercado":"GOLES","seleccion":"menos","linea":3.5,"cuota_tomada":1.65,"cuota_cierre":1.65,"cierre_calculado":1,"prob_modelo":0.6572,"resultado":"gana"}
+{"id":7,"boleto_id":6,"seleccion_id":6081,"partido_id":558498,"mercado":"GOLES","seleccion":"mas","linea":2.5,"cuota_tomada":1.71,"cuota_cierre":1.71,"cierre_calculado":1,"prob_modelo":0.6639,"resultado":"gana"}
+{"id":8,"boleto_id":7,"seleccion_id":5902,"partido_id":560689,"mercado":"GOLES","seleccion":"menos","linea":3.5,"cuota_tomada":1.74,"cuota_cierre":1.74,"cierre_calculado":1,"prob_modelo":0.6261,"resultado":"pierde"}

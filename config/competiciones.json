@@ -1,0 +1,29 @@
+{
+  "_nota": "id = identificador de la liga en API-Football (se usa como identificador interno). football_data = código en football-data.org (null si su plan gratuito no la incluye). odds_api = clave del deporte en The Odds API (null si no hay). tipo: fija (se analiza siempre) o abierta (solo sigue si pasa la capa 1). activa: true para analizarla ya. calendario: europeo (agosto a mayo) o anual (enero a diciembre).",
+  "competiciones": [
+    {"id": 281, "nombre": "Liga 1", "pais": "Perú", "tipo": "fija", "grupo": "ligas", "confianza_inicial": "amarilla", "calendario": "anual", "activa": true, "football_data": null, "odds_api": null},
+    {"id": 140, "nombre": "LaLiga", "pais": "España", "tipo": "fija", "grupo": "ligas", "confianza_inicial": "verde", "calendario": "europeo", "activa": true, "football_data": "PD", "odds_api": "soccer_spain_la_liga"},
+    {"id": 39, "nombre": "Premier League", "pais": "Inglaterra", "tipo": "fija", "grupo": "ligas", "confianza_inicial": "verde", "calendario": "europeo", "activa": true, "football_data": "PL", "odds_api": "soccer_epl"},
+    {"id": 135, "nombre": "Serie A", "pais": "Italia", "tipo": "fija", "grupo": "ligas", "confianza_inicial": "verde", "calendario": "europeo", "activa": true, "football_data": "SA", "odds_api": "soccer_italy_serie_a"},
+    {"id": 78, "nombre": "Bundesliga", "pais": "Alemania", "tipo": "fija", "grupo": "ligas", "confianza_inicial": "verde", "calendario": "europeo", "activa": true, "football_data": "BL1", "odds_api": "soccer_germany_bundesliga"},
+    {"id": 61, "nombre": "Ligue 1", "pais": "Francia", "tipo": "fija", "grupo": "ligas", "confianza_inicial": "verde", "calendario": "europeo", "activa": true, "football_data": "FL1", "odds_api": "soccer_france_ligue_one"},
+    {"id": 2, "nombre": "Champions League", "pais": "Europa", "tipo": "fija", "grupo": "clubes", "confianza_inicial": "verde", "calendario": "europeo", "activa": true, "football_data": "CL", "odds_api": "soccer_uefa_champs_league"},
+
+    {"id": 3, "nombre": "Europa League", "pais": "Europa", "tipo": "fija", "grupo": "clubes", "confianza_inicial": "amarilla", "calendario": "europeo", "activa": false, "football_data": null, "odds_api": "soccer_uefa_europa_league"},
+    {"id": 13, "nombre": "Copa Libertadores", "pais": "Sudamérica", "tipo": "fija", "grupo": "clubes", "confianza_inicial": "amarilla", "calendario": "anual", "activa": false, "football_data": null, "odds_api": "soccer_conmebol_copa_libertadores"},
+    {"id": 11, "nombre": "Copa Sudamericana", "pais": "Sudamérica", "tipo": "fija", "grupo": "clubes", "confianza_inicial": "amarilla", "calendario": "anual", "activa": false, "football_data": null, "odds_api": null},
+    {"id": 15, "nombre": "Mundial de Clubes", "pais": "Mundial", "tipo": "fija", "grupo": "clubes", "confianza_inicial": "amarilla", "calendario": "anual", "activa": false, "football_data": null, "odds_api": null},
+    {"id": 1, "nombre": "Copa del Mundo", "pais": "Mundial", "tipo": "fija", "grupo": "selecciones", "confianza_inicial": "amarilla", "calendario": "anual", "activa": false, "football_data": "WC", "odds_api": null},
+    {"id": 9, "nombre": "Copa América", "pais": "Sudamérica", "tipo": "fija", "grupo": "selecciones", "confianza_inicial": "amarilla", "calendario": "anual", "activa": false, "football_data": null, "odds_api": null},
+    {"id": 4, "nombre": "Eurocopa", "pais": "Europa", "tipo": "fija", "grupo": "selecciones", "confianza_inicial": "amarilla", "calendario": "anual", "activa": false, "football_data": "EC", "odds_api": null},
+    {"id": 34, "nombre": "Eliminatorias sudamericanas", "pais": "Sudamérica", "tipo": "fija", "grupo": "selecciones", "confianza_inicial": "amarilla", "calendario": "anual", "activa": false, "football_data": null, "odds_api": null},
+    {"id": 5, "nombre": "UEFA Nations League", "pais": "Europa", "tipo": "fija", "grupo": "selecciones", "confianza_inicial": "amarilla", "calendario": "anual", "activa": false, "football_data": null, "odds_api": null},
+
+    {"id": 94, "nombre": "Primeira Liga", "pais": "Portugal", "tipo": "abierta", "grupo": "ligas", "confianza_inicial": "amarilla", "calendario": "europeo", "activa": true, "football_data": "PPL", "odds_api": "soccer_portugal_primeira_liga"},
+    {"id": 88, "nombre": "Eredivisie", "pais": "Países Bajos", "tipo": "abierta", "grupo": "ligas", "confianza_inicial": "amarilla", "calendario": "europeo", "activa": true, "football_data": "DED", "odds_api": "soccer_netherlands_eredivisie"},
+    {"id": 71, "nombre": "Brasileirão", "pais": "Brasil", "tipo": "abierta", "grupo": "ligas", "confianza_inicial": "amarilla", "calendario": "anual", "activa": false, "football_data": "BSA", "odds_api": "soccer_brazil_campeonato"},
+    {"id": 128, "nombre": "Liga Profesional", "pais": "Argentina", "tipo": "abierta", "grupo": "ligas", "confianza_inicial": "amarilla", "calendario": "anual", "activa": false, "football_data": null, "odds_api": "soccer_argentina_primera_division"},
+    {"id": 262, "nombre": "Liga MX", "pais": "México", "tipo": "abierta", "grupo": "ligas", "confianza_inicial": "amarilla", "calendario": "europeo", "activa": false, "football_data": null, "odds_api": "soccer_mexico_ligamx"},
+    {"id": 253, "nombre": "MLS", "pais": "Estados Unidos", "tipo": "abierta", "grupo": "ligas", "confianza_inicial": "amarilla", "calendario": "anual", "activa": false, "football_data": null, "odds_api": "soccer_usa_mls"}
+  ]
+}

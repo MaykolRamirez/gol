@@ -1,0 +1,31 @@
+{"id":1,"fecha":"2026-11-09T15:56:53Z","tipo":"version","detalle":"Nueva versión de filtros #1 (v1.0)"}
+{"id":2,"fecha":"2026-11-09T15:56:53Z","tipo":"respaldo","detalle":"Copia de seguridad (diario): laboratorio_20261109_105653.db"}
+{"id":3,"fecha":"2026-11-24T11:39:25Z","tipo":"respaldo","detalle":"Copia de seguridad (diario): laboratorio_20261124_063925.db"}
+{"id":4,"fecha":"2026-11-24T11:49:01Z","tipo":"version","detalle":"Nueva versión de filtros #2 (v1.0)"}
+{"id":5,"fecha":"2026-11-24T13:09:55Z","tipo":"version","detalle":"Nueva versión de filtros #3 (v1.0)"}
+{"id":6,"fecha":"2026-11-25T05:23:34Z","tipo":"respaldo","detalle":"Copia de seguridad (diario): laboratorio_20261125_002334.db"}
+{"id":7,"fecha":"2026-11-27T22:03:43Z","tipo":"respaldo","detalle":"Copia de seguridad (diario): laboratorio_20261127_170343.db"}
+{"id":8,"fecha":"2026-11-29T13:55:30Z","tipo":"respaldo","detalle":"Copia de seguridad (diario): laboratorio_20261129_085530.db"}
+{"id":9,"fecha":"2026-11-29T14:16:55Z","tipo":"boleto_creado","detalle":"Boleto #1 (doble): 10.00 $ a cuota 2.02"}
+{"id":10,"fecha":"2026-11-30T02:18:26Z","tipo":"liquidacion","detalle":"Boleto #1 perdido (-10.00 $): RC Celta de Vigo 1-2 Villarreal CF, Olympique Lyonnais 1-3 AS Monaco FC"}
+{"id":11,"fecha":"2026-11-30T16:51:12Z","tipo":"respaldo","detalle":"Copia de seguridad (diario): laboratorio_20261130_115112.db"}
+{"id":12,"fecha":"2026-11-30T16:55:53Z","tipo":"boleto_creado","detalle":"Boleto #2 (simple): 19.80 $ a cuota 1.65"}
+{"id":13,"fecha":"2026-11-30T16:55:54Z","tipo":"boleto_creado","detalle":"Boleto #3 (simple): 19.80 $ a cuota 1.70"}
+{"id":14,"fecha":"2026-12-01T20:51:33Z","tipo":"respaldo","detalle":"Copia de seguridad (diario): laboratorio_20261201_155133.db"}
+{"id":15,"fecha":"2026-12-01T20:52:21Z","tipo":"liquidacion","detalle":"Boleto #2 ganado (+12.87 $): RCD Espanyol de Barcelona 0-0 Getafe CF"}
+{"id":16,"fecha":"2026-12-01T20:52:21Z","tipo":"liquidacion","detalle":"Boleto #3 perdido (-19.80 $): Casa Pia AC 1-1 Sporting Clube de Braga"}
+{"id":17,"fecha":"2026-12-02T10:32:23Z","tipo":"respaldo","detalle":"Copia de seguridad (diario): laboratorio_20261202_053223.db"}
+{"id":18,"fecha":"2026-12-05T12:09:04Z","tipo":"respaldo","detalle":"Copia de seguridad (diario): laboratorio_20261205_070904.db"}
+{"id":19,"fecha":"2026-12-05T12:15:55Z","tipo":"boleto_creado","detalle":"Boleto #4 (simple): 19.66 $ a cuota 1.50"}
+{"id":20,"fecha":"2026-12-05T12:15:56Z","tipo":"boleto_creado","detalle":"Boleto #5 (simple): 19.66 $ a cuota 1.65"}
+{"id":21,"fecha":"2026-12-06T00:04:08Z","tipo":"liquidacion","detalle":"Boleto #4 ganado (+9.83 $): Leeds United FC 2-1 Ipswich Town FC"}
+{"id":22,"fecha":"2026-12-06T00:04:08Z","tipo":"liquidacion","detalle":"Boleto #5 ganado (+12.78 $): AS Monaco FC 2-1 Angers SCO"}
+{"id":23,"fecha":"2026-12-09T17:23:25Z","tipo":"respaldo","detalle":"Copia de seguridad (diario): laboratorio_20261209_122325.db"}
+{"id":24,"fecha":"2026-12-10T10:59:19Z","tipo":"respaldo","detalle":"Copia de seguridad (diario): laboratorio_20261210_055918.db"}
+{"id":25,"fecha":"2026-12-12T12:03:26Z","tipo":"respaldo","detalle":"Copia de seguridad (diario): laboratorio_20261212_070326.db"}
+{"id":26,"fecha":"2026-12-12T12:05:11Z","tipo":"boleto_creado","detalle":"Boleto #6 (simple): 20.11 $ a cuota 1.71"}
+{"id":27,"fecha":"2026-12-12T12:05:13Z","tipo":"boleto_creado","detalle":"Boleto #7 (simple): 20.11 $ a cuota 1.74"}
+{"id":28,"fecha":"2026-12-13T11:44:45Z","tipo":"respaldo","detalle":"Copia de seguridad (diario): laboratorio_20261213_064445.db"}
+{"id":29,"fecha":"2026-12-13T11:45:39Z","tipo":"liquidacion","detalle":"Boleto #7 perdido (-20.11 $): Manchester City FC 3-3 Chelsea FC"}
+{"id":30,"fecha":"2026-12-19T20:48:36Z","tipo":"respaldo","detalle":"Copia de seguridad (diario): laboratorio_20261219_154836.db"}
+{"id":31,"fecha":"2026-12-19T20:49:24Z","tipo":"liquidacion","detalle":"Boleto #6 ganado (+14.28 $): SS Lazio 2-1 AS Roma"}
