@@ -30,3 +30,10 @@
 {"id":30,"fecha":"2026-12-19T20:48:36Z","tipo":"respaldo","detalle":"Copia de seguridad (diario): laboratorio_20261219_154836.db"}
 {"id":31,"fecha":"2026-12-19T20:49:24Z","tipo":"liquidacion","detalle":"Boleto #6 ganado (+14.28 $): SS Lazio 2-1 AS Roma"}
 {"id":32,"fecha":"2026-12-19T21:51:04Z","tipo":"version","detalle":"Nueva versión de filtros #4 (v1.0)"}
+{"id":33,"fecha":"2026-12-19T23:09:10Z","tipo":"version","detalle":"Nueva versión de filtros #5 (v2.0)"}
+{"id":34,"fecha":"2026-12-19T23:09:19Z","tipo":"ticket_creado","detalle":"Ticket #1 (Seguro): 4 jugadas, probabilidad 69%"}
+{"id":35,"fecha":"2026-12-19T23:09:19Z","tipo":"ticket_creado","detalle":"Ticket #2 (Solo goles): 2 jugadas, probabilidad 74%"}
+{"id":36,"fecha":"2026-12-19T23:09:19Z","tipo":"ticket_creado","detalle":"Ticket #3 (Solo resultado): 2 jugadas, probabilidad 75%"}
+{"id":37,"fecha":"2026-12-19T23:09:19Z","tipo":"ticket_creado","detalle":"Ticket #4 (Córners y tiros): 3 jugadas, probabilidad 67%"}
+{"id":38,"fecha":"2026-12-19T23:09:19Z","tipo":"ticket_creado","detalle":"Ticket #5 (Faltas y tarjetas): 4 jugadas, probabilidad 66%"}
+{"id":39,"fecha":"2026-12-19T23:09:19Z","tipo":"ticket_creado","detalle":"Ticket #6 (Lo que nadie imagina): 2 jugadas, probabilidad 64%"}
