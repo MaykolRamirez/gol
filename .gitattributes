@@ -1,0 +1,3 @@
+* text=auto
+# El historial se escribe siempre con saltos de línea de Linux (GitHub Actions)
+estado/*.jsonl text eol=lf

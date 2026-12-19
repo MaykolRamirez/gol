@@ -1,0 +1,55 @@
+{
+  "version": "v1.0",
+  "mercados_activos": ["1X2", "DNB", "GOLES", "AMBOS"],
+  "modelo": {
+    "vida_media_dias": 90,
+    "suavizado": 3,
+    "peso_otras_competiciones": 0.6,
+    "peso_mercado": 0.0
+  },
+  "capa1": {
+    "min_partidos_equipo": 8,
+    "min_casas": 3,
+    "caida_cuota_trampa": 0.12,
+    "excluir_confianza_roja_abiertas": true
+  },
+  "capa2": {
+    "prob_min": 0.55,
+    "ventaja_min": 0.04,
+    "ventaja_max_valida": 0.15,
+    "cuota_min": 1.5,
+    "cuota_max": 2.3,
+    "max_diferencia_mercado": 0.12,
+    "factor_estabilidad": 0.95
+  },
+  "combinables": {
+    "prob_min": 0.65,
+    "cuota_min": 1.35,
+    "cuota_max": 1.65,
+    "solo_confianza_verde": true
+  },
+  "capa3": {
+    "partidos_recientes": 10,
+    "margen_lambda_mas": 0.3,
+    "margen_lambda_menos": 0.2,
+    "frecuencia_min": 0.55,
+    "ambos_tasa_marca": 0.65,
+    "ambos_tasa_concede": 0.6,
+    "resultado_diferencia_lambda": 0.35
+  },
+  "capa4": {
+    "puntuacion_min": 70,
+    "minutos_alineacion": 60
+  },
+  "puntuacion": {
+    "peso_prob": 0.4,
+    "peso_ventaja": 0.35,
+    "peso_confianza": 0.25,
+    "prob_cero": 0.5,
+    "prob_uno": 0.68,
+    "ventaja_cero": 0.02,
+    "ventaja_uno": 0.09,
+    "ventaja_tope": 0.12,
+    "partidos_confianza_total": 12
+  }
+}

@@ -1,0 +1,113 @@
+name: Actualizar laboratorio
+
+on:
+  schedule:
+    # Cada hora en el minuto 17 (GitHub puede retrasarlo unos minutos o saltarse alguna ejecución;
+    # la siguiente se pone al día sola).
+    - cron: "17 * * * *"
+  workflow_dispatch:
+    inputs:
+      accion:
+        description: "Qué hacer (ciclo = actualizar ahora)"
+        type: choice
+        default: ciclo
+        options: [ciclo, cuota, marcador, anular, temporada]
+      id:
+        description: "Número: de la selección (cuota), del partido (marcador) o del boleto (anular)"
+        required: false
+        default: ""
+      valor:
+        description: "La cuota (1.95), el marcador (2-1) o el nombre de la nueva temporada"
+        required: false
+        default: ""
+      motivo:
+        description: "Motivo (solo para anular)"
+        required: false
+        default: ""
+  push:
+    branches: [main]
+    paths: ["backend/**", "web/**", "config/**", "pyproject.toml", ".github/workflows/actualizar.yml"]
+
+# Nunca dos ejecuciones a la vez: las dos querrían guardar el historial (estado/).
+concurrency:
+  group: laboratorio
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    permissions:
+      contents: write # commit del historial (estado/)
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: astral-sh/setup-uv@v6
+        with:
+          enable-cache: true
+          python-version: "3.12"
+
+      # Respuestas de las APIs: no se suben al repositorio (son de terceros). Si la caché se
+      # pierde no pasa nada: se vuelven a pedir respetando los cupos.
+      - name: Restaurar caché de las APIs
+        uses: actions/cache@v4
+        with:
+          path: datos/cache_api.jsonl
+          key: cache-api-${{ github.run_id }}
+          restore-keys: cache-api-
+
+      - name: Instalar dependencias
+        run: uv sync --no-dev
+
+      - name: Ejecutar
+        env:
+          MODO: real
+          FUENTE_PARTIDOS: ${{ vars.FUENTE_PARTIDOS || 'football_data' }}
+          FOOTBALL_DATA_KEY: ${{ secrets.FOOTBALL_DATA_KEY }}
+          ODDS_API_KEY: ${{ secrets.ODDS_API_KEY }}
+          API_FOOTBALL_KEY: ${{ secrets.API_FOOTBALL_KEY }}
+          ODDS_API_DIA_RENOVACION: ${{ vars.ODDS_API_DIA_RENOVACION }}
+          ZONA_HORARIA_UTC: ${{ vars.ZONA_HORARIA_UTC }}
+          # Las entradas del formulario pasan como variables, nunca dentro del comando.
+          ACCION: ${{ inputs.accion || 'ciclo' }}
+          ID: ${{ inputs.id }}
+          VALOR: ${{ inputs.valor }}
+          MOTIVO: ${{ inputs.motivo }}
+        run: uv run --no-dev python -m backend.ejecutar "$ACCION" --id="$ID" --valor="$VALOR" --motivo="$MOTIVO"
+
+      - name: Guardar historial
+        env:
+          ACCION: ${{ inputs.accion || 'ciclo' }}
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add estado
+          if git diff --cached --quiet; then
+            echo "Sin cambios en el historial" >> "$GITHUB_STEP_SUMMARY"
+          else
+            git commit -m "Laboratorio: $ACCION $(date -u +%Y-%m-%dT%H:%MZ)"
+            git pull --rebase
+            git push
+          fi
+
+      - uses: actions/configure-pages@v5
+
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: web
+
+  deploy:
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - id: deployment
+        uses: actions/deploy-pages@v4

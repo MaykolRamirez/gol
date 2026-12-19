@@ -1,0 +1,22 @@
+{"id":1,"nombre":"Copa del Mundo","pais":"Mundial","tipo":"fija","grupo":"selecciones","confianza":"amarilla","calendario":"anual","activa":0,"odds_api":null}
+{"id":2,"nombre":"Champions League","pais":"Europa","tipo":"fija","grupo":"clubes","confianza":"verde","calendario":"europeo","activa":1,"odds_api":"soccer_uefa_champs_league"}
+{"id":3,"nombre":"Europa League","pais":"Europa","tipo":"fija","grupo":"clubes","confianza":"amarilla","calendario":"europeo","activa":0,"odds_api":"soccer_uefa_europa_league"}
+{"id":4,"nombre":"Eurocopa","pais":"Europa","tipo":"fija","grupo":"selecciones","confianza":"amarilla","calendario":"anual","activa":0,"odds_api":null}
+{"id":5,"nombre":"UEFA Nations League","pais":"Europa","tipo":"fija","grupo":"selecciones","confianza":"amarilla","calendario":"anual","activa":0,"odds_api":null}
+{"id":9,"nombre":"Copa América","pais":"Sudamérica","tipo":"fija","grupo":"selecciones","confianza":"amarilla","calendario":"anual","activa":0,"odds_api":null}
+{"id":11,"nombre":"Copa Sudamericana","pais":"Sudamérica","tipo":"fija","grupo":"clubes","confianza":"amarilla","calendario":"anual","activa":0,"odds_api":null}
+{"id":13,"nombre":"Copa Libertadores","pais":"Sudamérica","tipo":"fija","grupo":"clubes","confianza":"amarilla","calendario":"anual","activa":0,"odds_api":"soccer_conmebol_copa_libertadores"}
+{"id":15,"nombre":"Mundial de Clubes","pais":"Mundial","tipo":"fija","grupo":"clubes","confianza":"amarilla","calendario":"anual","activa":0,"odds_api":null}
+{"id":34,"nombre":"Eliminatorias sudamericanas","pais":"Sudamérica","tipo":"fija","grupo":"selecciones","confianza":"amarilla","calendario":"anual","activa":0,"odds_api":null}
+{"id":39,"nombre":"Premier League","pais":"Inglaterra","tipo":"fija","grupo":"ligas","confianza":"verde","calendario":"europeo","activa":1,"odds_api":"soccer_epl"}
+{"id":61,"nombre":"Ligue 1","pais":"Francia","tipo":"fija","grupo":"ligas","confianza":"verde","calendario":"europeo","activa":1,"odds_api":"soccer_france_ligue_one"}
+{"id":71,"nombre":"Brasileirão","pais":"Brasil","tipo":"abierta","grupo":"ligas","confianza":"amarilla","calendario":"anual","activa":0,"odds_api":"soccer_brazil_campeonato"}
+{"id":78,"nombre":"Bundesliga","pais":"Alemania","tipo":"fija","grupo":"ligas","confianza":"verde","calendario":"europeo","activa":1,"odds_api":"soccer_germany_bundesliga"}
+{"id":88,"nombre":"Eredivisie","pais":"Países Bajos","tipo":"abierta","grupo":"ligas","confianza":"amarilla","calendario":"europeo","activa":1,"odds_api":"soccer_netherlands_eredivisie"}
+{"id":94,"nombre":"Primeira Liga","pais":"Portugal","tipo":"abierta","grupo":"ligas","confianza":"amarilla","calendario":"europeo","activa":1,"odds_api":"soccer_portugal_primeira_liga"}
+{"id":128,"nombre":"Liga Profesional","pais":"Argentina","tipo":"abierta","grupo":"ligas","confianza":"amarilla","calendario":"anual","activa":0,"odds_api":"soccer_argentina_primera_division"}
+{"id":135,"nombre":"Serie A","pais":"Italia","tipo":"fija","grupo":"ligas","confianza":"verde","calendario":"europeo","activa":1,"odds_api":"soccer_italy_serie_a"}
+{"id":140,"nombre":"LaLiga","pais":"España","tipo":"fija","grupo":"ligas","confianza":"verde","calendario":"europeo","activa":1,"odds_api":"soccer_spain_la_liga"}
+{"id":253,"nombre":"MLS","pais":"Estados Unidos","tipo":"abierta","grupo":"ligas","confianza":"amarilla","calendario":"anual","activa":0,"odds_api":"soccer_usa_mls"}
+{"id":262,"nombre":"Liga MX","pais":"México","tipo":"abierta","grupo":"ligas","confianza":"amarilla","calendario":"europeo","activa":0,"odds_api":"soccer_mexico_ligamx"}
+{"id":281,"nombre":"Liga 1","pais":"Perú","tipo":"fija","grupo":"ligas","confianza":"amarilla","calendario":"anual","activa":1,"odds_api":null}

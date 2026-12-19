@@ -1,623 +1,403 @@
-// Web estática: lee los JSON de ./data generados por el pipeline.
-const TZ = "America/Lima";
-const MODEL_LABEL = {
-  dixon_coles: "Dixon-Coles (publicado)",
-  elo: "Solo Elo",
-  naive: "Ingenuo (frecuencias)",
-  bookmaker: "Casas de apuestas",
-};
+"use strict";
 
-const esc = (s) =>
-  String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
-const pct = (p, d = 0) => `${(p * 100).toFixed(d)}%`;
-const $ = (id) => document.getElementById(id);
+// ---------- Utilidades ----------
+const $ = (s, r = document) => r.querySelector(s);
+const $$ = (s, r = document) => [...r.querySelectorAll(s)];
+const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
+const num = (n, d = 2) => (n === null || n === undefined ? "—" : Number(n).toLocaleString("es-PE", { minimumFractionDigits: d, maximumFractionDigits: d }));
+const dinero = (n) => (n === null || n === undefined ? "—" : `${num(n)} $`);
+const pct = (n, d = 0) => (n === null || n === undefined ? "—" : `${num(n * 100, d)} %`);
+const signo = (n, d = 1) => (n === null || n === undefined ? "—" : `${n >= 0 ? "+" : ""}${num(n * 100, d)} %`);
+const fechaHora = (iso) => (iso ? new Date(iso).toLocaleString("es-PE", { weekday: "short", day: "2-digit", month: "short", hour: "2-digit", minute: "2-digit" }) : "—");
+const hora = (iso) => new Date(iso).toLocaleTimeString("es-PE", { hour: "2-digit", minute: "2-digit" });
 
-async function load(name) {
-  const res = await fetch(`data/${name}.json`, { cache: "no-cache" });
-  if (!res.ok) throw new Error(`${name}.json: ${res.status}`);
-  return res.json();
+// La web es estática (GitHub Pages): lee los JSON que GitHub Actions publica en data/ cada hora.
+async function datos(archivo) {
+  const r = await fetch(`data/${archivo}?t=${Date.now()}`, { cache: "no-store" });
+  if (r.status === 404) throw new Error("Todavía no hay datos publicados para esta pantalla.");
+  if (!r.ok) throw new Error(`Error ${r.status} al leer data/${archivo}`);
+  return r.json();
 }
 
-function fmtDate(iso, opts) {
-  return new Intl.DateTimeFormat("es-PE", { timeZone: TZ, ...opts }).format(new Date(iso));
+// Lo que antes eran botones (cuota manual, marcador, anular, nueva temporada) se hace desde
+// GitHub: Actions → "Actualizar laboratorio" → Run workflow, eligiendo la acción y sus datos.
+const urlAcciones = () => (estado?.repositorio ? `https://github.com/${estado.repositorio}/actions/workflows/actualizar.yml` : null);
+function comoHacer(accion, campos) {
+  const url = urlAcciones();
+  const donde = url ? `<a href="${url}" target="_blank" rel="noopener">Actions → Actualizar laboratorio → Run workflow</a>` : "Actions → Actualizar laboratorio → Run workflow";
+  return `<span class="nota">En GitHub: ${donde} · acción <code>${esc(accion)}</code>${campos.map(([k, v]) => ` · ${esc(k)} <code>${esc(v)}</code>`).join("")}</span>`;
 }
 
-// ------------------------------------------------------------------ tabs
-function setupTabs() {
-  const buttons = document.querySelectorAll("#tabs button");
-  const show = (view) => {
-    buttons.forEach((b) => b.setAttribute("aria-selected", String(b.dataset.view === view)));
-    document.querySelectorAll(".view").forEach((s) => (s.hidden = s.id !== view));
-  };
-  buttons.forEach((b) =>
-    b.addEventListener("click", () => {
-      history.replaceState(null, "", `#${b.dataset.view}`);
-      show(b.dataset.view);
-    }),
-  );
-  const fromHash = () => {
-    const view = location.hash.slice(1);
-    if (view && $(view)?.classList.contains("view")) show(view);
-  };
-  window.addEventListener("hashchange", fromHash);
-  fromHash();
+function avisar(texto, tipo = "ok") {
+  const el = $("#aviso");
+  el.textContent = texto;
+  el.className = `aviso ${tipo === "mal" ? "mal" : ""}`;
+  el.hidden = false;
+  clearTimeout(avisar.t);
+  avisar.t = setTimeout(() => (el.hidden = true), 6000);
 }
 
-// ------------------------------------------------------------------ partidos
-function renderMatches(pred) {
-  const sel = $("f-league");
-  for (const lg of pred.leagues) sel.insertAdjacentHTML("beforeend", `<option value="${esc(lg.id)}">${esc(lg.name)}</option>`);
-  const draw = () => {
-    const league = sel.value;
-    const list = pred.matches.filter((m) => !league || m.league === league);
-    if (!list.length) {
-      $("matches").innerHTML = `<p class="empty">No hay partidos programados en los próximos 14 días.</p>`;
-      return;
-    }
-    let html = "";
-    let lastDay = "";
-    for (const m of list) {
-      const day = fmtDate(m.kickoff, { weekday: "long", day: "numeric", month: "long" });
-      if (day !== lastDay) {
-        html += `<h3 class="day">${esc(day)}</h3>`;
-        lastDay = day;
-      }
-      html += matchCard(m);
-    }
-    $("matches").innerHTML = html;
-  };
-  sel.addEventListener("change", draw);
-  draw();
+const pill = (texto, tipo = "") => `<span class="pill ${tipo}">${esc(texto)}</span>`;
+const ESTADO_BOLETO = { abierto: ["Abierto", "info"], en_juego: ["En juego", "alerta"], ganado: ["Ganado", "bien"], perdido: ["Perdido", "mal"], devuelto: ["Devuelto", ""], anulado: ["Anulado", ""] };
+const VEREDICTO = { pasa: ["Pasa", "bien"], casi: ["Casi pasa", "alerta"], no: ["No pasa", ""] };
+const ESTADO_SEL = { pasa: ["Pasa", "bien"], casi: ["Casi pasa", "alerta"], no: ["No pasa", ""], sospechosa: ["Sospechosa", "mal"], sin_cuota: ["Sin cuota", "info"], descartada: ["Descartada", ""] };
+const RESULTADO = { gana: ["Ganó", "bien"], pierde: ["Perdió", "mal"], devuelve: ["Devuelta", ""] };
+const CONFIANZA = { verde: "bien", amarilla: "alerta", roja: "mal" };
+const metrica = (etq, val, sub = "") => `<div class="metrica"><div class="etq">${esc(etq)}</div><div class="val">${val}</div><div class="sub">${esc(sub)}</div></div>`;
+
+let estado = null;
+async function cargarEstado() {
+  estado = await datos("estado.json");
+  const m = $("#modo");
+  m.textContent = estado.modo === "demo" ? "modo demo" : "datos reales";
+  m.className = `pill ${estado.modo === "demo" ? "alerta" : "bien"}`;
+  return estado;
 }
 
-function matchCard(m) {
-  const p = m.probs;
-  const seg = (cls, v, label) =>
-    `<div class="${cls}" style="width:${(v * 100).toFixed(1)}%" title="${label}: ${pct(v, 1)}">${v >= 0.12 ? pct(v) : ""}</div>`;
-  const market = m.market
-    ? `<div class="market">Casas de apuestas: ${pct(m.market.home)} · ${pct(m.market.draw)} · ${pct(m.market.away)}</div>`
-    : "";
-  const factors = m.key_factors.length
-    ? `<ul class="factors">${m.key_factors.map((f) => `<li>${esc(f)}</li>`).join("")}</ul>`
-    : "";
-  const notes = (m.notes || []).map((n) => `<div class="note">⚠️ ${esc(n)}</div>`).join("");
-  const scores = m.top_scores.map(([s, v]) => `${esc(s)} <span class="muted">(${pct(v)})</span>`).join(" · ");
-  return `<article class="card">
-    <div class="match-head">
-      <span class="teams">${esc(m.home)} <span class="muted">vs</span> ${esc(m.away)}</span>
-      <span class="time">${fmtDate(m.kickoff, { hour: "2-digit", minute: "2-digit" })} · ${esc(m.league_name || m.league)}</span>
-    </div>
-    <div class="bar" role="img" aria-label="Local ${pct(p.home)}, empate ${pct(p.draw)}, visita ${pct(p.away)}">
-      ${seg("h", p.home, "Local")}${seg("d", p.draw, "Empate")}${seg("a", p.away, "Visita")}
-    </div>
-    <div class="legend"><span>Gana ${esc(m.home)}</span><span>Empate</span><span>Gana ${esc(m.away)}</span></div>
-    ${market}
-    <div class="stats">
-      <span>Goles esperados <b>${m.expected_goals.home.toFixed(2)} – ${m.expected_goals.away.toFixed(2)}</b></span>
-      <span>Más de 2.5 goles <b>${pct(m.over_2_5)}</b>${m.market_over_2_5 != null ? ` <span class="muted">(mercado ${pct(m.market_over_2_5)})</span>` : ""}</span>
-      <span>Ambos anotan <b>${pct(m.btts)}</b></span>
-      ${statSummary(m.stats)}
-      ${m.elo ? `<span>Elo <b>${m.elo.home} – ${m.elo.away}</b></span>` : ""}
-    </div>
-    ${factors}${notes}
-    <details class="analysis"><summary>Ver análisis completo</summary>${analysis(m, scores)}</details>
-  </article>`;
-}
+// ---------- Navegación ----------
+const vistas = { hoy: vistaHoy, competiciones: vistaCompeticiones, predicciones: vistaPredicciones, historial: vistaHistorial, rendimiento: vistaRendimiento, configuracion: vistaConfiguracion };
 
-// Resumen de una línea con córners y tarjetas esperados
-function statSummary(stats) {
-  if (!stats) return "";
-  const out = [];
-  if (stats.corners) out.push(`<span>Córners <b>${stats.corners.expected.total.toFixed(1)}</b> <span class="muted">(${stats.corners.range80.join("–")})</span></span>`);
-  if (stats.yellow_cards) out.push(`<span>Amarillas <b>${stats.yellow_cards.expected.total.toFixed(1)}</b></span>`);
-  return out.join("");
-}
-
-const linesTable = (lines, unit) => {
-  // resalta la línea más pareja (la más cercana al 50 %)
-  const closest = lines.reduce((a, b) => (Math.abs(b.over - 0.5) < Math.abs(a.over - 0.5) ? b : a), lines[0]);
-  return `<table class="mini"><thead><tr><th>Línea</th><th>Más de</th><th>Menos de</th></tr></thead><tbody>
-    ${lines.map((l) => `<tr class="${l === closest ? "pivot" : ""}"><td>${l.line} ${unit}</td><td>${pct(l.over)}</td><td>${pct(1 - l.over)}</td></tr>`).join("")}
-  </tbody></table>`;
-};
-
-const splitBar = (h, a, labels) => {
-  const t = h + a || 1;
-  return `<div class="bar thin"><div class="h" style="width:${(100 * h) / t}%">${h.toFixed(1)}</div><div class="a" style="width:${(100 * a) / t}%">${a.toFixed(1)}</div></div>
-    <div class="legend"><span>${esc(labels[0])}</span><span>${esc(labels[1])}</span></div>`;
-};
-
-function distChart(dist) {
-  const max = Math.max(...dist.map(([, p]) => p));
-  return `<div class="dist">${dist
-    .map(([k, p]) => `<div class="col"><div class="pp">${pct(p)}</div><div class="b" style="height:${(70 * p) / max}px"></div><div class="k">${esc(k)}</div></div>`)
-    .join("")}</div>`;
-}
-
-// Fiabilidad del mercado según el backtest (modelo vs promedio de la liga)
-function badge(rel) {
-  if (!rel) return "";
-  const txt = { better: "fiable", similar: "≈ promedio", worse: "poco fiable" }[rel.level];
-  const tip = `Backtest (${rel.n} partidos): ${rel.brier_gain >= 0 ? "mejora" : "empeora"} ${Math.abs(rel.brier_gain * 100).toFixed(1)}% frente al promedio de la liga`;
-  return `<span class="badge ${rel.level}" title="${esc(tip)}">${txt}</span>`;
-}
-
-function analysis(m, scores) {
-  const g = m.goals;
-  const H = m.home, A = m.away;
-  const panels = [];
-  if (g) {
-    panels.push(`<section class="panel"><h4>⚽ Goles ${badge(g.reliability)}</h4>
-      <div class="muted small">Total de goles del partido</div>${distChart(g.total_goals.distribution)}
-      ${linesTable(g.total_goals.lines, "goles")}
-      <table class="mini"><tbody>
-        <tr><td>${esc(H)} marca</td><td>${pct(g.team_goals.home[0].over)}</td><td class="muted">2+ goles ${pct(g.team_goals.home[1].over)}</td></tr>
-        <tr><td>${esc(A)} marca</td><td>${pct(g.team_goals.away[0].over)}</td><td class="muted">2+ goles ${pct(g.team_goals.away[1].over)}</td></tr>
-        <tr><td>Ambos anotan</td><td>${pct(g.btts)}</td><td class="muted">y más de 2.5: ${pct(g.btts_and_over_2_5)}</td></tr>
-        <tr><td>Portería a cero</td><td>${esc(H)} ${pct(g.clean_sheet.home)}</td><td>${esc(A)} ${pct(g.clean_sheet.away)}</td></tr>
-        <tr><td>Gana sin recibir gol</td><td>${esc(H)} ${pct(g.win_to_nil.home)}</td><td>${esc(A)} ${pct(g.win_to_nil.away)}</td></tr>
-        <tr><td>Gana por 2+ goles</td><td>${esc(H)} ${pct(g.margin.home_by_2plus)}</td><td>${esc(A)} ${pct(g.margin.away_by_2plus)}</td></tr>
-      </tbody></table></section>`);
-    panels.push(`<section class="panel"><h4>🎯 Resultado</h4>
-      <table class="mini"><tbody>
-        <tr><td>Doble oportunidad 1X</td><td>${pct(g.double_chance["1X"])}</td></tr>
-        <tr><td>Doble oportunidad X2</td><td>${pct(g.double_chance.X2)}</td></tr>
-        <tr><td>Doble oportunidad 12 (no empate)</td><td>${pct(g.double_chance["12"])}</td></tr>
-        <tr><td>Empate no válido: ${esc(H)}</td><td>${pct(g.draw_no_bet.home)}</td></tr>
-        <tr><td>Empate no válido: ${esc(A)}</td><td>${pct(g.draw_no_bet.away)}</td></tr>
-      </tbody></table>
-      <div class="muted small" style="margin-top:8px">Marcadores más probables</div><p class="stats">${scores}</p></section>`);
-  }
-  const icons = { corners: "🚩", yellow_cards: "🟨", shots: "👟", shots_on_target: "🥅", first_half_goals: "⏱️" };
-  for (const [key, s] of Object.entries(m.stats || {})) {
-    const ht = s.half_time
-      ? `<div class="muted small" style="margin-top:8px">Resultado al descanso</div>
-         <div class="bar thin">${["h", "d", "a"].map((c, i) => {
-           const v = [s.half_time.probs.home, s.half_time.probs.draw, s.half_time.probs.away][i];
-           return `<div class="${c}" style="width:${100 * v}%">${v >= 0.15 ? pct(v) : ""}</div>`;
-         }).join("")}</div>
-         <div class="legend"><span>${esc(H)}</span><span>Empate</span><span>${esc(A)}</span></div>
-         <p class="small">Habrá gol en el 1.er tiempo: <b>${pct(s.half_time.goal_in_first_half)}</b></p>`
-      : "";
-    panels.push(`<section class="panel"><h4>${icons[key] || "📊"} ${esc(s.label)} ${badge(s.reliability)}</h4>
-      <p class="small">Esperados <b>${s.expected.total.toFixed(1)}</b> · 80&nbsp;% de las veces entre <b>${s.range80[0]}</b> y <b>${s.range80[1]}</b></p>
-      ${splitBar(s.expected.home, s.expected.away, [H, A])}
-      ${linesTable(s.lines, "")}
-      <p class="small">Tendrá más: ${esc(H)} <b>${pct(s.most.home)}</b> · igual ${pct(s.most.equal)} · ${esc(A)} <b>${pct(s.most.away)}</b></p>
-      ${ht}</section>`);
-  }
-  return `<div class="panels">${panels.join("")}</div>
-    <p class="muted small">Los córners, tarjetas y tiros tienen mucho más azar que los goles: revisa en "Rendimiento" cuánto mejora
-    el modelo frente a usar simplemente el promedio de la liga.</p>`;
-}
-
-// ------------------------------------------------------------------ top del día
-function renderTop(data) {
-  const box = $("top-content");
-  const leagues = Object.values(data.backtest || {}).filter((b) => b && b.n);
-  const bt = leagues[0];
-  const k = bt?.shrink?.k;
-  let html = `<article class="card warn">
-    <h2>⭐ Los sucesos más probables</h2>
-    <p>De todos los partidos de los próximos días, estos son los sucesos que el modelo ve más probables <b>y</b>
-      en los que sabe algo más que el promedio de la liga (al menos ${Math.round(data.config.min_lift * 100)} puntos por
-      encima de lo habitual). Máximo ${data.config.per_match} por partido.</p>
-    <p class="small"><b>Ojo:</b> que algo sea muy probable no lo convierte en buena apuesta. Las cuotas de los sucesos
-      probables pagan poco y las casas cobran un margen; para ganar dinero hay que acertar <em>más</em> que lo que implica
-      la cuota, y el mercado suele estar mejor informado. Esto es estadística, no asesoría de apuestas.</p>
-  </article>`;
-
-  if (bt) {
-    const o = bt.overall;
-    const t3 = bt.top3_all_hit;
-    html += `<article class="card"><h3>¿Cuánto acierta este top? (backtest)</h3>
-      <div class="kpis">
-        <div><div class="kpi">${pct(o.hit_rate, 1)}</div><div class="muted small">ocurrieron los sucesos del top (${o.n} en ${bt.weeks} semanas)</div></div>
-        <div><div class="kpi muted">${pct(o.avg_prob, 1)}</div><div class="muted small">probabilidad media que daba el modelo</div></div>
-        ${o.avg_base != null ? `<div><div class="kpi muted">${pct(o.avg_base, 1)}</div><div class="muted small">habría acertado el promedio de la liga</div></div>` : ""}
-        ${t3 ? `<div><div class="kpi">${pct(t3.rate, 0)}</div><div class="muted small">de las semanas acertó los 3 primeros a la vez</div></div>` : ""}
-      </div>
-      ${k != null && k < 0.99 ? `<p class="small muted">El top tiende a ser optimista: al elegir los sucesos más probables se eligen justo
-        aquellos en que el modelo más se pasa. Por eso la probabilidad que ves abajo ya está <b>corregida</b> (factor ${k}),
-        acercándola a la frecuencia de la liga según lo que se equivocó en el pasado.</p>` : ""}
-      ${bt.excluded?.length ? `<p class="small muted">Fuera del top por poco fiables en el backtest: ${bt.excluded.map(esc).join(", ")}.</p>` : ""}
-      <details><summary>Aciertos por posición y por tipo</summary>
-        <div class="grid2">
-          <table class="mini"><thead><tr><th>Puesto</th><th>Acierto</th><th>Prometido</th></tr></thead><tbody>
-          ${bt.by_rank.map((r) => `<tr><td>#${r.rank}</td><td>${pct(r.hit_rate)}</td><td class="muted">${pct(r.avg_prob)}</td></tr>`).join("")}
-          </tbody></table>
-          <table class="mini"><thead><tr><th>Tipo</th><th>n</th><th>Acierto</th><th>Prometido</th><th>Liga</th></tr></thead><tbody>
-          ${bt.by_group.map((g) => `<tr><td>${esc(g.label)}</td><td>${g.n}</td><td>${pct(g.hit_rate)}</td><td class="muted">${pct(g.avg_prob)}</td><td class="muted">${g.avg_base != null ? pct(g.avg_base) : "–"}</td></tr>`).join("")}
-          </tbody></table>
-        </div>
-      </details>
-    </article>`;
-  }
-
-  const live = data.live;
-  if (live?.n) {
-    html += `<article class="card"><h3>Top publicado: resultados reales</h3>
-      <p>Ocurrieron <b>${live.hits} de ${live.n}</b> (${pct(live.hit_rate, 1)}) · probabilidad media ${pct(live.avg_prob, 1)}</p>
-      <table class="mini"><tbody>${live.recent.slice(0, 10).map((r) => `<tr><td>${esc(r.label)}<br><span class="muted">${esc(r.home)} – ${esc(r.away)}</span></td>
-        <td>${pct(r.prob)}</td><td class="${r.hit ? "hit" : "miss"}">${r.hit ? "✓" : "✗"}</td></tr>`).join("")}</tbody></table></article>`;
-  }
-
-  if (!data.top.length) {
-    html += `<p class="empty">No hay sucesos que cumplan los criterios en los próximos partidos.</p>`;
-    box.innerHTML = html;
-    return;
-  }
-  html += `<div id="combo" class="card combo" hidden></div><div id="top-list">${data.top.map(pickCard).join("")}</div>`;
-  const rest = data.all.filter((c) => !data.top.some((t) => t.match_id === c.match_id && t.key === c.key));
-  if (rest.length) html += `<details class="card"><summary>Ver ${rest.length} candidatos más</summary>${rest.map(pickCard).join("")}</details>`;
-  box.innerHTML = html;
-
-  // calculadora de combinadas
-  const all = [...data.top, ...rest];
-  box.querySelectorAll("input.pick").forEach((cb) => cb.addEventListener("change", () => updateCombo(all)));
-}
-
-function pickCard(p, i) {
-  const id = `${p.match_id}|${p.key}`;
-  const track = p.track ? `<span>Sucesos parecidos en el backtest: <b>${pct(p.track.hit_rate)}</b> de ${p.track.n}</span>` : "";
-  return `<label class="pick-card">
-    <input type="checkbox" class="pick" value="${esc(id)}" data-match="${esc(p.match_id)}">
-    <div class="pick-rank">${p.rank ? `#${p.rank}` : ""}</div>
-    <div class="pick-prob">${pct(p.prob)}</div>
-    <div class="pick-body">
-      <div class="pick-label">${esc(p.label)} <span class="chip-group">${esc(p.group_label)}</span></div>
-      <div class="muted small">${esc(p.home)} vs ${esc(p.away)} · ${fmtDate(p.kickoff, { weekday: "short", day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" })}</div>
-      <div class="pick-meta small">
-        ${p.base != null ? `<span>Promedio de la liga: <b>${pct(p.base)}</b></span>` : ""}
-        ${p.market != null ? `<span>Casas de apuestas: <b>${pct(p.market)}</b></span>` : ""}
-        ${p.prob_model != null && Math.abs(p.prob_model - p.prob) > 0.005 ? `<span class="muted">Modelo sin corregir: ${pct(p.prob_model)}</span>` : ""}
-        ${track}
-      </div>
-    </div>
-  </label>`;
-}
-
-function updateCombo(all) {
-  const checked = [...document.querySelectorAll("input.pick:checked")];
-  const combo = $("combo");
-  // dos sucesos del mismo partido no son independientes: se desactiva el resto de ese partido
-  const used = new Set(checked.map((c) => c.dataset.match));
-  document.querySelectorAll("input.pick").forEach((cb) => {
-    cb.disabled = !cb.checked && used.has(cb.dataset.match);
-  });
-  if (!checked.length) { combo.hidden = true; return; }
-  const sel = checked.map((c) => all.find((p) => `${p.match_id}|${p.key}` === c.value)).filter(Boolean);
-  const prob = sel.reduce((acc, p) => acc * p.prob, 1);
-  const fair = 1 / prob;
-  combo.hidden = false;
-  combo.innerHTML = `<b>Combinada de ${sel.length}:</b> probabilidad de acertar todas <span class="kpi-inline">${pct(prob, 1)}</span>
-    · cuota "justa" ≈ <b>${fair.toFixed(2)}</b>
-    <div class="small muted">Supone que los partidos son independientes. Cada suceso que añades multiplica el riesgo:
-      con ${sel.length} sucesos fallarás ${pct(1 - prob, 0)} de las veces. Una casa de apuestas pagará menos que la cuota justa.</div>`;
-}
-
-// ------------------------------------------------------------------ tickets simulados
-const STATUS = {
-  won: { icon: "✓", text: "Ganado", cls: "hit" },
-  lost: { icon: "✗", text: "Perdido", cls: "miss" },
-  pending: { icon: "⏳", text: "Pendiente", cls: "muted" },
-  void: { icon: "–", text: "Anulado", cls: "muted" },
-};
-
-function renderTickets(data) {
-  const box = $("tickets-content");
-  const names = Object.fromEntries(data.strategies.map((s) => [s.id, s.name]));
-  const live = Object.fromEntries((data.live || []).map((s) => [s.strategy, s]));
-  const bt = Object.values(data.backtest || {})[0]?.strategies || [];
-  const btBy = Object.fromEntries(bt.map((s) => [s.strategy, s]));
-
-  const cfg = data.config;
-  let html = `<article class="card">
-    <h2>🎟️ Tickets simulados</h2>
-    <p>Un experimento para comprobar si la estadística funciona, <b>sin cuotas ni dinero</b>, con una regla:
-      <b>calidad antes que cantidad</b>. Un ticket solo lleva jugadas con al menos ${pct(cfg.leg_min_prob, 0)} de probabilidad,
-      y tantos partidos como quepan sin que la probabilidad de acertarlo todo baje de ${pct(cfg.ticket_min_prob, 0)}
-      (de 1 a ${cfg.max_legs}). Si nada lo merece, no se arma ningún ticket.</p>
-    <p class="small muted">Los tickets se <b>congelan</b> antes de los partidos en un registro que no se puede modificar (cadena de hashes)
-      y, cuando se juegan, se marcan como ganados o perdidos; un ticket solo se gana si aciertan <b>todas</b> sus jugadas.
-      Si la estadística funciona, cada estrategia debería ganar con la frecuencia que anuncia. Si no, el sistema lo aprende y corrige los siguientes.</p>
-  </article>`;
-
-  // ¿1 partido bien analizado o varios?
-  const legsRows = Object.values(data.backtest || {})[0]?.by_legs || [];
-  if (legsRows.length) {
-    html += `<article class="card"><h3>¿Un partido bien analizado o varios?</h3>
-      <p class="small muted">Tickets del backtest según cuántos partidos llevaban. Cada partido extra es una oportunidad más de fallar.</p>
-      <table class="mini"><thead><tr><th>Partidos</th><th>Tickets</th><th>Ganados</th><th>Anunciaba</th><th></th></tr></thead><tbody>
-      ${legsRows.map((r) => `<tr><td><b>${r.legs}</b></td><td>${r.tickets}</td><td><b>${pct(r.win_rate, 0)}</b> <span class="muted small">(${r.won})</span></td>
-        <td class="muted">${pct(r.expected, 0)}</td><td style="width:40%">${calibBar(r.win_rate, r.expected)}</td></tr>`).join("")}
-      </tbody></table></article>`;
-  }
-
-  // marcador por estrategia
-  html += `<div class="strategies">${data.strategies.map((s) => {
-    const l = live[s.id];
-    const b = btBy[s.id];
-    const done = l ? l.won + l.lost : 0;
-    return `<article class="card strat">
-      <h3>${esc(s.name)}</h3>
-      <p class="small muted">${esc(s.description)}</p>
-      ${s.leg_min_prob !== cfg.leg_min_prob || s.ticket_min_prob !== cfg.ticket_min_prob
-        ? `<p class="small muted">Jugadas ≥ ${pct(s.leg_min_prob, 0)} · ticket ≥ ${pct(s.ticket_min_prob, 0)}</p>` : ""}
-      <div class="strat-row"><span class="muted small">Reales</span>
-        ${done ? `<b>${l.won} ganados · ${l.lost} perdidos</b> <span class="muted small">(${pct(l.win_rate, 0)}; anunciaba ${pct(l.expected, 0)})</span>`
-               : `<span class="muted">aún sin resultados</span>`}
-        ${l?.pending ? `<span class="small">⏳ ${l.pending} ${l.pending === 1 ? "pendiente" : "pendientes"}</span>` : ""}
-      </div>
-      ${b ? `<div class="strat-row"><span class="muted small">Backtest</span>
-        <b>${b.won} de ${b.tickets}</b> <span class="small">(${pct(b.win_rate, 1)}; anunciaba ${pct(b.expected, 1)})</span></div>
-        ${calibBar(b.win_rate, b.expected)}
-        <div class="small muted">${b.avg_legs.toLocaleString("es")} partidos por ticket de media · encontró ticket en el ${pct(b.weeks_with_ticket, 0)} de las semanas ·
-          jugadas acertadas: ${pct(b.legs_hit_rate, 0)} · peor racha: ${b.streak_max_lost} perdidos seguidos · mejor: ${b.streak_max_won} ganados</div>` : ""}
-    </article>`;
-  }).join("")}</div>`;
-
-  // historial
-  html += `<article class="card"><h3>Historial de tickets</h3>
-    <div class="filters">
-      <select id="tk-strat"><option value="">Todas las estrategias</option>${data.strategies.map((s) => `<option value="${esc(s.id)}">${esc(s.name)}</option>`).join("")}</select>
-      <select id="tk-status"><option value="">Todos</option><option value="won">Ganados</option><option value="lost">Perdidos</option><option value="pending">Pendientes</option><option value="void">Anulados</option></select>
-    </div>
-    <div id="tk-list"></div></article>`;
-
-  // aprendizaje
-  if (data.learning?.length) {
-    html += `<article class="card"><h3>🧠 Qué está aprendiendo el sistema</h3>
-      <p class="small muted">Por tipo de jugada: lo que prometía el modelo frente a lo que pasó. La <b>corrección</b> es el factor con que se
-        moderan las siguientes probabilidades (100% = el modelo acierta lo que dice; 70% = exageraba y se le resta un 30% de su ventaja sobre el promedio de la liga).
-        Se recalcula en cada ejecución con las jornadas nuevas.</p>
-      <table class="mini"><thead><tr><th>Tipo</th><th>Prometía</th><th>Pasó</th><th>Corrección</th><th>Tickets reales</th></tr></thead><tbody>
-      ${data.learning.map((r) => `<tr><td>${esc(r.label)}</td>
-        <td>${r.backtest ? pct(r.backtest.avg_prob) : "–"}</td>
-        <td>${r.backtest ? pct(r.backtest.hit_rate) : "–"} <span class="muted small">${r.backtest ? `(${r.backtest.n})` : ""}</span></td>
-        <td>${r.backtest ? pct(r.backtest.k, 0) : "–"}</td>
-        <td>${r.live ? `${pct(r.live.hit_rate)} de ${r.live.n} <span class="muted small">(prometía ${pct(r.live.avg_prob)})</span>` : `<span class="muted">–</span>`}</td></tr>`).join("")}
-      </tbody></table></article>`;
-  }
-
-  // ejemplos del backtest
-  if (bt.length) {
-    html += `<details class="card"><summary>Ejemplos de tickets del backtest (últimas semanas)</summary>
-      ${bt.map((s) => `<h4>${esc(s.name)}</h4>${s.examples.map((t) => ticketCard({
-        status: t.won ? "won" : "lost", strategy: s.strategy, prob: t.prob, created_at: null, week: t.week,
-        legs: t.legs.map((l) => ({ label: l.label, home: l.match, prob: l.prob, status: l.hit ? "won" : "lost" })),
-      }, names)).join("")}`).join("")}</details>`;
-  }
-  box.innerHTML = html;
-
-  const draw = () => {
-    const st = $("tk-strat").value;
-    const ss = $("tk-status").value;
-    const list = data.tickets.filter((t) => (!st || t.strategy === st) && (!ss || t.status === ss));
-    $("tk-list").innerHTML = list.length ? list.map((t) => ticketCard(t, names)).join("")
-      : `<p class="empty">No hay tickets con ese filtro.</p>`;
-  };
-  $("tk-strat").addEventListener("change", draw);
-  $("tk-status").addEventListener("change", draw);
-  draw();
-}
-
-function calibBar(real, expected) {
-  // barra: real (relleno) frente a anunciado (marca)
-  return `<div class="calib-bar" title="Real ${pct(real, 1)} · anunciado ${pct(expected, 1)}">
-    <div class="fill" style="width:${(real * 100).toFixed(1)}%"></div>
-    <div class="mark" style="left:${(expected * 100).toFixed(1)}%"></div></div>`;
-}
-
-function ticketCard(t, names) {
-  const s = STATUS[t.status];
-  const when = t.week ? `Semana ${esc(t.week)}`
-    : t.legs[0].kickoff ? fmtDate(t.legs.map((l) => l.kickoff).sort()[0], { weekday: "short", day: "numeric", month: "short" }) : "";
-  return `<div class="ticket ${t.status}">
-    <div class="ticket-head">
-      <span class="badge-status ${s.cls}">${s.icon} ${s.text}</span>
-      <b>${esc(names[t.strategy] || t.strategy)}</b>
-      <span class="muted small">${when} · ${t.legs.length} ${t.legs.length === 1 ? "partido" : "partidos"}</span>
-      <span class="ticket-prob" title="Probabilidad de acertar las ${t.legs.length} jugadas">${pct(t.prob, 0)}</span>
-    </div>
-    ${t.legs.map((l) => {
-      const ls = STATUS[l.status] || STATUS.pending;
-      return `<div class="leg"><span class="${ls.cls}">${ls.icon}</span>
-        <div><div>${esc(l.label)}</div><div class="muted small">${esc(l.home)}${l.away ? ` vs ${esc(l.away)}` : ""}${l.score ? ` · <b>${esc(l.score)}</b>` : ""}</div></div>
-        <span class="muted small">${pct(l.prob)}</span></div>`;
-    }).join("")}
-  </div>`;
-}
-
-// ------------------------------------------------------------------ rendimiento
-function renderPerformance(perf) {
-  let html = "";
-  const live = perf.live;
-  html += `<article class="card"><h2>Predicciones publicadas</h2>`;
-  if (live && live.n) {
-    const mt = live.metrics;
-    html += `<p>Evaluadas <b>${live.n}</b> predicciones emitidas antes de cada partido.
-      Log loss <b>${mt.log_loss}</b> · Brier <b>${mt.brier}</b> · RPS <b>${mt.rps}</b> ·
-      Acierto del favorito <b>${pct(mt.accuracy)}</b></p>
-      <table><thead><tr><th>Partido</th><th>Resultado</th><th>Local</th><th>Empate</th><th>Visita</th><th></th></tr></thead><tbody>
-      ${live.recent
-        .map(
-          (r) => `<tr><td>${esc(r.home)} – ${esc(r.away)}<br><span class="muted">${fmtDate(r.kickoff, { day: "numeric", month: "short" })}</span></td>
-          <td>${esc(r.score)}</td><td>${pct(r.probs.home)}</td><td>${pct(r.probs.draw)}</td><td>${pct(r.probs.away)}</td>
-          <td class="${r.hit ? "hit" : "miss"}">${r.hit ? "✓" : "✗"}</td></tr>`,
-        )
-        .join("")}</tbody></table>`;
-  } else {
-    html += `<p class="muted">Aún no hay partidos jugados con una predicción registrada. Aparecerán aquí automáticamente.</p>`;
-  }
-  html += `</article>`;
-
-  for (const lg of perf.leagues) {
-    if (!lg.overall || !Object.keys(lg.overall).length) continue;
-    const models = Object.keys(lg.overall);
-    const best = models.reduce((a, b) => (lg.overall[a].log_loss <= lg.overall[b].log_loss ? a : b));
-    html += `<article class="card"><h2>${esc(lg.league_name)}: backtest walk-forward</h2>
-      <p class="muted">${lg.n_matches} partidos de las últimas temporadas, cada uno pronosticado solo con datos anteriores
-      a su semana. Menor es mejor en log loss, Brier y RPS.${lg.excluded_without_odds ? ` Se excluyen ${lg.excluded_without_odds} partidos sin cuotas.` : ""}</p>
-      <table><thead><tr><th>Modelo</th><th>Log loss</th><th>Brier</th><th>RPS</th><th>Acierto</th></tr></thead><tbody>
-      ${models
-        .map((m) => {
-          const s = lg.overall[m];
-          return `<tr class="${m === best ? "best" : ""}"><td>${MODEL_LABEL[m] || m}</td><td>${s.log_loss}</td><td>${s.brier}</td><td>${s.rps}</td><td>${pct(s.accuracy)}</td></tr>`;
-        })
-        .join("")}
-      </tbody></table>
-      <details><summary>Por temporada (log loss)</summary>
-      <table><thead><tr><th>Temporada</th>${models.map((m) => `<th>${MODEL_LABEL[m] || m}</th>`).join("")}</tr></thead><tbody>
-      ${lg.by_season.map((s) => `<tr><td>${esc(s.season)}</td>${models.map((m) => `<td>${s[m]?.log_loss ?? "–"}</td>`).join("")}</tr>`).join("")}
-      </tbody></table></details>
-      <h3>Calibración</h3>
-      <p class="muted">Si los puntos están sobre la diagonal, cuando el modelo dice X&nbsp;% ocurre cerca del X&nbsp;% de las veces.</p>
-      <div class="grid2">${Object.entries(lg.calibration)
-        .map(([m, bins]) => `<div>${calibrationSvg(bins)}<div class="muted" style="text-align:center">${MODEL_LABEL[m] || m}</div></div>`)
-        .join("")}</div>
-    </article>`;
-    if (lg.markets?.length) html += marketsPerformance(lg);
-  }
-  $("performance").innerHTML = html;
-}
-
-function marketsPerformance(lg) {
-  const verdict = (model, naive) => {
-    const gain = (naive - model) / naive;
-    if (gain > 0.01) return `<span class="hit">mejor (${(gain * 100).toFixed(1)}%)</span>`;
-    if (gain < -0.01) return `<span class="miss">peor (${(gain * 100).toFixed(1)}%)</span>`;
-    return `<span class="muted">≈ igual</span>`;
-  };
-  const rows = lg.markets
-    .map((mk) => `<tr><td>${esc(mk.label)}</td><td>${mk.line}</td><td>${mk.actual_mean}</td><td>${pct(mk.over_rate)}</td>
-      <td>${mk.mae.model} <span class="muted">/ ${mk.mae.naive ?? "–"}</span></td>
-      <td>${mk.over.model.brier} <span class="muted">/ ${mk.over.naive.brier}</span></td>
-      <td>${verdict(mk.over.model.brier, mk.over.naive.brier)}</td></tr>`)
-    .join("");
-  const goals = lg.markets.find((m) => m.key === "goals");
-  const vsBook = goals?.over_vs_bookmaker
-    ? `<p>Más/menos de 2.5 goles frente a las casas de apuestas (${goals.over_vs_bookmaker.n} partidos): Brier modelo
-       <b>${goals.over_vs_bookmaker.model.brier}</b> vs mercado <b>${goals.over_vs_bookmaker.bookmaker.brier}</b>.</p>`
-    : "";
-  return `<article class="card"><h2>${esc(lg.league_name)}: otros mercados</h2>
-    <p class="muted">Cada estadística se pronostica con un modelo por equipo (lo que genera y lo que concede, con más peso a lo
-      reciente) y se compara con el modelo ingenuo: el promedio de la liga. "Error" es la diferencia media entre el total
-      esperado y el real; Brier mide la calidad de la probabilidad de superar la línea (menor es mejor).</p>
-    <table><thead><tr><th>Mercado</th><th>Línea</th><th>Media real</th><th>% supera</th><th>Error (modelo / ingenuo)</th>
-      <th>Brier (modelo / ingenuo)</th><th>Veredicto</th></tr></thead><tbody>${rows}</tbody></table>
-    ${vsBook}
-    <h3>Calibración de "más de la línea"</h3>
-    <div class="grid3">${lg.markets
-      .map((mk) => `<div>${calibrationSvg(mk.calibration)}<div class="muted" style="text-align:center">${esc(mk.label)} &gt; ${mk.line}</div></div>`)
-      .join("")}</div>
-  </article>`;
-}
-
-function calibrationSvg(bins) {
-  const W = 300, H = 300, P = 34;
-  const x = (v) => P + v * (W - P - 20);
-  const y = (v) => H - P - v * (H - P - 10);
-  const maxCount = Math.max(...bins.map((b) => b.count));
-  const dots = bins
-    .map((b) => `<circle cx="${x(b.predicted)}" cy="${y(b.observed)}" r="${3 + 6 * Math.sqrt(b.count / maxCount)}"
-      fill="var(--accent)" fill-opacity="0.75"><title>Predicho ${pct(b.predicted, 1)} · Observado ${pct(b.observed, 1)} · n=${b.count}</title></circle>`)
-    .join("");
-  const ticks = [0, 0.25, 0.5, 0.75, 1]
-    .map((t) => `<text x="${x(t)}" y="${H - P + 16}" text-anchor="middle">${t * 100}%</text>
-      <text x="${P - 6}" y="${y(t) + 4}" text-anchor="end">${t * 100}%</text>`)
-    .join("");
-  return `<svg viewBox="0 0 ${W} ${H}" width="100%" role="img" aria-label="Diagrama de calibración">
-    <rect x="${P}" y="10" width="${W - P - 20}" height="${H - P - 10}" fill="none" stroke="var(--border)"/>
-    <line x1="${x(0)}" y1="${y(0)}" x2="${x(1)}" y2="${y(1)}" stroke="var(--draw)" stroke-dasharray="4 4"/>
-    ${ticks}${dots}
-    <text x="${W / 2 + 10}" y="${H - 2}" text-anchor="middle">Probabilidad predicha</text>
-  </svg>`;
-}
-
-// ------------------------------------------------------------------ equipos
-function renderTeams(data) {
-  const teams = data.teams;
-  const sel = $("f-team");
-  sel.innerHTML = `<option value="">Ranking Elo</option>` +
-    [...teams].sort((a, b) => a.name.localeCompare(b.name)).map((t) => `<option>${esc(t.name)}</option>`).join("");
-  const show = (name) => {
-    sel.value = name;
-    if (!name) {
-      $("team-detail").innerHTML = "";
-      $("team-list").innerHTML = `<article class="card"><table class="rank"><thead><tr><th>#</th><th>Equipo</th><th>Elo</th><th>Forma</th><th>Pts</th><th>Ataque</th><th>Defensa</th></tr></thead><tbody>
-        ${teams
-          .map((t) => `<tr class="team-row" data-team="${esc(t.name)}"><td>${t.elo_rank}</td><td style="text-align:left">${esc(t.name)}</td>
-            <td>${Math.round(t.elo)}</td><td>${formChips(t.form)}</td><td>${t.season_record.points}</td>
-            <td>${t.attack.toFixed(2)}</td><td>${t.defence.toFixed(2)}</td></tr>`)
-          .join("")}</tbody></table>
-        <p class="muted">Ataque y defensa son multiplicadores frente a un equipo medio: ataque &gt; 1 marca más de lo normal; defensa &lt; 1 recibe menos.</p></article>`;
-      document.querySelectorAll(".team-row").forEach((r) => r.addEventListener("click", () => show(r.dataset.team)));
-      return;
-    }
-    const t = teams.find((x) => x.name === name);
-    $("team-list").innerHTML = "";
-    const rec = (r) => `${r.won}G ${r.drawn}E ${r.lost}P · ${r.gf}:${r.ga}`;
-    $("team-detail").innerHTML = `<article class="card">
-      <h2>${esc(t.name)}</h2>
-      <p>Elo <b>${Math.round(t.elo)}</b> (#${t.elo_rank}) · Forma ${formChips(t.form)}</p>
-      <div class="grid2">
-        <div><b>Temporada</b><br>${rec(t.season_record)} · ${t.season_record.points} pts</div>
-        <div><b>De local</b><br>${rec(t.home_record)}</div>
-        <div><b>De visita</b><br>${rec(t.away_record)}</div>
-      </div>
-      ${t.stat_profile?.length ? `<h3>Estadísticas por partido (esta temporada)</h3>
-      <table><thead><tr><th>Estadística</th><th>A favor</th><th>En contra</th><th>Media de la liga</th></tr></thead><tbody>
-      ${t.stat_profile.map((s) => `<tr><td>${esc(s.label)}</td><td>${s.for.toFixed(2)}</td><td>${s.against.toFixed(2)}</td><td class="muted">${s.league_avg.toFixed(2)}</td></tr>`).join("")}
-      </tbody></table>` : ""}
-      <h3>Evolución del Elo</h3>${eloSvg(t.elo_history)}
-      <h3>Últimos partidos</h3>
-      <table><tbody>${t.last_matches
-        .map((m) => `<tr><td>${fmtDate(m.kickoff, { day: "numeric", month: "short", year: "numeric" })}</td>
-          <td style="text-align:left">${m.venue === "home" ? "vs" : "en"} ${esc(m.opponent)}</td><td>${esc(m.score)}</td><td>${formChips(m.result)}</td></tr>`)
-        .join("")}</tbody></table>
-      <p><a href="#equipos" id="back">← Volver al ranking</a></p>
-    </article>`;
-    $("back").addEventListener("click", (e) => { e.preventDefault(); show(""); });
-  };
-  sel.addEventListener("change", () => show(sel.value));
-  show("");
-}
-
-const formChips = (s) => [...(s || "")].map((c) => `<span class="chip ${c}">${{ W: "G", D: "E", L: "P" }[c]}</span>`).join("");
-
-function eloSvg(hist) {
-  if (hist.length < 2) return `<p class="muted">Sin historial suficiente.</p>`;
-  const W = 900, H = 220, P = 40;
-  const vals = hist.map((h) => h.elo);
-  const lo = Math.min(...vals) - 10, hi = Math.max(...vals) + 10;
-  const t0 = Date.parse(hist[0].date), t1 = Date.parse(hist.at(-1).date);
-  const x = (d) => P + ((Date.parse(d) - t0) / (t1 - t0 || 1)) * (W - P - 10);
-  const y = (v) => 10 + (1 - (v - lo) / (hi - lo)) * (H - P);
-  const path = hist.map((h, i) => `${i ? "L" : "M"}${x(h.date).toFixed(1)},${y(h.elo).toFixed(1)}`).join("");
-  return `<svg viewBox="0 0 ${W} ${H}" width="100%" role="img" aria-label="Evolución del rating Elo">
-    <path d="${path}" fill="none" stroke="var(--accent)" stroke-width="2"/>
-    <text x="${P - 6}" y="${y(hi - 10) + 4}" text-anchor="end">${Math.round(hi - 10)}</text>
-    <text x="${P - 6}" y="${y(lo + 10) + 4}" text-anchor="end">${Math.round(lo + 10)}</text>
-    <text x="${P}" y="${H - 8}">${esc(hist[0].date)}</text>
-    <text x="${W - 10}" y="${H - 8}" text-anchor="end">${esc(hist.at(-1).date)}</text>
-  </svg>`;
-}
-
-// ------------------------------------------------------------------ inicio
-async function main() {
-  setupTabs();
+async function router() {
+  const h = location.hash.replace("#", "") || "hoy";
+  $$("nav a").forEach((a) => a.classList.toggle("activo", a.getAttribute("href") === `#${h}`));
   try {
-    const [pred, perf, teams] = await Promise.all([load("predictions"), load("performance"), load("teams")]);
-    load("tickets").then(renderTickets).catch(() => ($("tickets-content").innerHTML = `<p class="empty">Aún no hay tickets.</p>`));
-    load("picks").then(renderTop).catch(() => ($("top-content").innerHTML = `<p class="empty">Aún no hay top disponible.</p>`));
-    $("disclaimer").textContent = pred.disclaimer;
-    $("meta").textContent = `Actualizado: ${fmtDate(pred.generated_at, { dateStyle: "long", timeStyle: "short" })} (hora de Lima) · Modelo v${pred.model_version}`;
-    renderMatches(pred);
-    renderPerformance(perf);
-    renderTeams(teams);
-  } catch (err) {
-    $("meta").textContent = `No se pudieron cargar los datos (${err.message}). Ejecuta el pipeline: python -m pipeline.run`;
+    if (!estado) await cargarEstado();
+    if (h.startsWith("partido-")) await vistaPartido(Number(h.split("-")[1]));
+    else await (vistas[h] || vistaHoy)();
+  } catch (e) {
+    $("#vista").innerHTML = `<div class="caja mal"><h3>No se pudo cargar</h3><p>${esc(e.message)}</p>
+      <p class="nota">Los datos se publican con cada actualización de GitHub Actions (cada hora). Si acabas de crear el repositorio, espera a que termine la primera.</p></div>`;
   }
 }
-main();
+window.addEventListener("hashchange", router);
+window.addEventListener("load", router);
+
+// ---------- Hoy ----------
+function marcaBoleto(s) {
+  if (s.boleto_id) return `<a class="pill bien" href="#historial">Apostado #${s.boleto_id}</a>`;
+  if (s.motivo_auto) return `<span class="pill" title="${esc(s.motivo_auto)}">Sin boleto</span>`;
+  return `<span class="pill info">Se apuesta en la próxima actualización</span>`;
+}
+
+function tarjetaJugada(s) {
+  const boton = `<div>${marcaBoleto(s)}${!s.boleto_id && s.motivo_auto ? `<div class="nota">${esc(s.motivo_auto)}</div>` : ""}</div>`;
+  return `<article class="jugada">
+    <div class="prob">${pct(s.prob)}<small>prob.</small></div>
+    <div>
+      <div class="meta">${esc(s.competicion)} · ${hora(s.fecha_utc)} · ${s.alineacion ? "alineación confirmada" : "alineación pendiente"}</div>
+      <a class="partido" href="#partido-${s.partido_id}">${esc(s.local)} vs ${esc(s.visitante)}</a>
+      <div class="apuesta">${esc(s.descripcion)} · cuota <strong>${num(s.cuota)}</strong> (${esc(s.casa)}) · apostar <strong>${dinero(s.stake)}</strong></div>
+      <div class="detalle">Ventaja ${signo(s.ventaja)} · cuota justa ${num(s.cuota_justa)} · puntuación ${num(s.puntuacion, 0)} · ${esc(s.motivo)}</div>
+    </div>
+    ${boton}
+  </article>`;
+}
+
+function tarjetaDoble(d) {
+  return `<h2>Doble sugerida</h2>
+  <article class="jugada doble">
+    <div class="prob">${pct(d.prob)}<small>prob.</small></div>
+    <div>
+      ${d.selecciones.map((s) => `<div class="pierna"><div class="meta">${esc(s.competicion)} · ${hora(s.fecha_utc)}</div>
+        <a class="partido" href="#partido-${s.partido_id}">${esc(s.local)} vs ${esc(s.visitante)}</a>
+        <div class="apuesta">${esc(s.descripcion)} · cuota ${num(s.cuota)} · prob. ${pct(s.prob)}</div></div>`).join("")}
+      <div class="apuesta">Cuota total <strong>${num(d.cuota)}</strong> · apostar <strong>${dinero(d.stake)}</strong></div>
+    </div>
+    <div>${marcaBoleto(d.selecciones[0])}${d.selecciones[0].motivo_auto ? `<div class="nota">${esc(d.selecciones[0].motivo_auto)}</div>` : ""}</div>
+  </article>`;
+}
+
+function seccionEsperandoPareja(lista) {
+  return `<h2>Solo para dobles</h2>
+  <p class="nota">Pasan todos los filtros, pero su cuota es baja (menos de 1.50) y sola pagaría poco. Se juegan dentro de una doble cuando aparece otra selección así de un partido distinto. Hoy no tienen pareja.</p>
+  <div class="tabla-scroll"><table>
+    <thead><tr><th>Partido</th><th>Apuesta</th><th class="num">Prob.</th><th class="num">Cuota</th><th class="num">Ventaja</th></tr></thead>
+    <tbody>${lista.map((s) => `<tr>
+      <td><a href="#partido-${s.partido_id}">${esc(s.local)} vs ${esc(s.visitante)}</a><div class="nota">${esc(s.competicion)} · ${hora(s.fecha_utc)}</div></td>
+      <td>${esc(s.descripcion)}</td><td class="num">${pct(s.prob)}</td><td class="num">${num(s.cuota)}<div class="nota">${esc(s.casa)}</div></td>
+      <td class="num">${signo(s.ventaja)}</td></tr>`).join("")}</tbody>
+  </table></div>`;
+}
+
+function seccionSinCuota(lista) {
+  return `<h2>Candidatas sin cuota</h2>
+  <p class="nota">Pasan la probabilidad y los datos, pero la API no trae cuota. Si tu casa de apuestas la ofrece, escríbela desde GitHub y la web la vuelve a evaluar (y la apuesta sola si pasa).</p>
+  <div class="tabla-scroll"><table>
+    <thead><tr><th>Partido</th><th>Apuesta</th><th class="num">Prob.</th><th class="num">Cuota justa</th><th>Tu cuota</th></tr></thead>
+    <tbody>${lista.map((s) => `<tr>
+      <td><a href="#partido-${s.partido_id}">${esc(s.local)} vs ${esc(s.visitante)}</a><div class="nota">${esc(s.competicion)} · ${hora(s.fecha_utc)}</div></td>
+      <td>${esc(s.descripcion)}</td><td class="num">${pct(s.prob)}</td><td class="num">${num(s.cuota_justa)}</td>
+      <td>${comoHacer("cuota", [["id", s.id], ["valor", "tu cuota"]])}</td></tr>`).join("")}</tbody>
+  </table></div>`;
+}
+
+function cajaNovedades(e) {
+  if (!e.novedades.length) return "";
+  return `<div class="caja bien"><strong>Últimos días</strong>
+    <ul>${e.novedades.map((n) => `<li>${fechaHora(n.fecha)} · ${esc(n.detalle)}</li>`).join("")}</ul></div>`;
+}
+
+function cajaAvisos(e) {
+  let html = "";
+  if (e.pausa_hasta) html += `<div class="caja mal"><strong>Pausa activa.</strong> Perdiste 3 boletos seguidos. Podrás apostar de nuevo desde ${fechaHora(e.pausa_hasta)}.</div>`;
+  if (e.bloqueo_semanal) html += `<div class="caja mal"><strong>Pérdida semanal máxima alcanzada</strong> (${dinero(e.perdida_semana)}). Las apuestas están bloqueadas por ahora.</div>`;
+  if (e.reduccion < 1) html += `<div class="caja alerta">El bankroll bajó más de un 20 % desde su máximo: los stakes sugeridos están a la mitad.</div>`;
+  if (e.avisos.length) html += `<div class="caja alerta"><strong>Avisos de la última actualización</strong><ul>${e.avisos.map((a) => `<li>${esc(a)}</li>`).join("")}</ul></div>`;
+  return html;
+}
+
+function metricaConsultas(e) {
+  const usadas = (f) => (e.consumo.find((x) => x.fuente === f) || { usadas: 0 }).usadas;
+  const cuotas = e.tiene_odds_api
+    ? `cuotas: ${usadas("odds_api")} / ${e.odds_api_cupo ?? "—"} hoy${e.odds_api_restantes ? ` · ${e.odds_api_restantes} créditos para ${e.odds_api_dias_renovacion} días` : ""}`
+    : "sin clave de The Odds API: escribe tú las cuotas";
+  if (e.fuente === "football_data") return metrica("Consultas hoy", `${usadas("football_data")}`, `football-data.org · ${cuotas}`);
+  return metrica("Consultas hoy", `${usadas("api_football")} / ${e.limite_api_football}`, `API-Football · ${cuotas}`);
+}
+
+async function vistaHoy() {
+  const [e, p] = await Promise.all([cargarEstado(), datos("panel.json")]);
+  const r = p.resumen;
+  const url = urlAcciones();
+  let html = `<div class="encabezado"><h1>Jugadas de hoy</h1><div class="acciones">
+      ${url ? `<a href="${url}" target="_blank" rel="noopener"><button>Actualizar ahora (GitHub)</button></a>` : ""}</div></div>
+    <p class="nota">Próximas 24 horas · ${r.partidos} partidos analizados · ordenadas por probabilidad · última actualización: ${fechaHora(e.ultimo_ciclo)} · se actualiza sola cada hora${e.boletos_automaticos ? " · lo que pasa los filtros se apuesta solo" : ""}</p>
+    <div class="metricas">
+      ${metrica("Bankroll virtual", dinero(e.saldo), e.en_juego > 0 ? `${dinero(e.en_juego)} en juego` : e.temporada)}
+      ${metrica("Apostado hoy", `${num(e.apostado_hoy)} / ${num(e.tope_diario)} $`, `tope diario del ${pct(e.tope_diario_pct)}`)}
+      ${metrica("Boletos hoy", `${e.boletos_hoy} / ${e.max_boletos}`, "máximo por día")}
+      ${metrica("Estado", e.pausa_hasta ? "En pausa" : e.bloqueo_semanal ? "Bloqueado" : "Activo", `filtros ${e.version_nombre} · versión #${e.version_filtros ?? "—"}`)}
+      ${e.modo === "real" ? metricaConsultas(e) : ""}
+    </div>
+    ${cajaNovedades(e)}${cajaAvisos(e)}
+    <h2>Recomendadas</h2>`;
+  html += p.simples.length
+    ? `<div class="lista">${p.simples.map(tarjetaJugada).join("")}</div>`
+    : `<div class="vacio"><h3>Hoy no hay jugadas que pasen todos los filtros</h3>
+       <p class="nota">Es normal: la web solo muestra lo que tiene ventaja y confianza suficientes. En Competiciones ves por qué se descartó cada partido.</p></div>`;
+  if (p.doble) html += tarjetaDoble(p.doble);
+  if (p.esperando_pareja.length) html += seccionEsperandoPareja(p.esperando_pareja);
+  if (p.sin_cuota.length) html += seccionSinCuota(p.sin_cuota);
+  html += `<p class="resumen">No se muestran ${r.casi + r.no} partidos: ${r.casi} casi pasan y ${r.no} no pasan${r.trampa ? ` (${r.trampa} posibles partidos trampa)` : ""}${r.sospechosas ? ` · ${r.sospechosas} selecciones con ventaja sospechosa` : ""}. <a href="#competiciones">Ver motivos</a></p>`;
+  $("#vista").innerHTML = html;
+}
+
+// ---------- Competiciones ----------
+async function vistaCompeticiones() {
+  const comps = await datos("competiciones.json");
+  const activas = comps.filter((c) => c.activa);
+  const inactivas = comps.filter((c) => !c.activa);
+  let html = `<div class="encabezado"><h1>Competiciones</h1></div>
+    <p class="nota">Todos los partidos de hoy y las próximas 24 horas con su veredicto. Las fijas se analizan siempre, aunque no generen boletos.</p>`;
+  for (const comp of activas) {
+    html += `<h2>${esc(comp.nombre)} <span class="nota">${esc(comp.pais || "")}</span> ${pill(comp.tipo === "fija" ? "fija" : "abierta", "info")} ${pill(`confianza ${comp.confianza}`, CONFIANZA[comp.confianza])}</h2>`;
+    if (!comp.partidos.length) { html += `<p class="nota">Sin partidos en este periodo.</p>`; continue; }
+    html += `<div class="tabla-scroll"><table><thead><tr><th>Hora</th><th>Partido</th><th>Veredicto</th><th>Motivo</th></tr></thead><tbody>
+      ${comp.partidos.map((p) => {
+        const jugado = p.goles_local !== null && p.estado !== "NS";
+        const v = p.veredicto ? pill(...VEREDICTO[p.veredicto]) : pill(p.estado === "NS" ? "Pendiente" : "Sin análisis");
+        return `<tr><td>${hora(p.fecha_utc)}</td>
+          <td><a href="#partido-${p.id}">${esc(p.local)} vs ${esc(p.visitante)}</a>${jugado ? ` <strong>${p.goles_local}-${p.goles_visitante}</strong>` : ""}</td>
+          <td>${v}</td><td class="nota">${esc(p.motivo || "")}${p.capa ? ` (capa ${p.capa})` : ""}</td></tr>`;
+      }).join("")}</tbody></table></div>`;
+  }
+  html += `<h2>Se activan más adelante</h2><p class="nota">${inactivas.map((c) => `${esc(c.nombre)} (${c.tipo})`).join(" · ")}</p>
+    <p class="nota">Para activar una, cambia <code>"activa": true</code> en <code>config/competiciones.json</code> del repositorio: la siguiente actualización ya la analiza.</p>`;
+  $("#vista").innerHTML = html;
+}
+
+// ---------- Ficha del partido ----------
+async function vistaPartido(id) {
+  let d;
+  try { d = await datos(`partidos/${id}.json`); }
+  catch { $("#vista").innerHTML = `<p><a href="#hoy">← Volver</a></p><div class="vacio"><h3>Este partido no tiene ficha publicada</h3><p class="nota">Solo se publican los partidos analizados en los últimos 90 días y los que tienen boletos.</p></div>`; return; }
+  const p = d.partido, a = d.analisis;
+  const abierto = p.estado === "NS";
+  let html = `<p><a href="#hoy">← Volver</a></p>
+    <div class="encabezado"><h1>${esc(p.local)} vs ${esc(p.visitante)}</h1>${a ? pill(...VEREDICTO[a.veredicto]) : ""}</div>
+    <p class="nota">${esc(p.competicion)} · ${fechaHora(p.fecha_utc)} · ${p.alineacion_confirmada ? "alineación confirmada" : "alineación pendiente"}
+      ${p.goles_local !== null && !abierto ? ` · resultado <strong>${p.goles_local}-${p.goles_visitante}</strong>` : ""}</p>`;
+  if (a) {
+    html += `<div class="metricas">
+      ${metrica(`Goles esperados ${p.local}`, num(a.lambda_local))}
+      ${metrica(`Goles esperados ${p.visitante}`, num(a.lambda_visitante))}
+      ${metrica("Goles esperados en total", num(a.lambda_local + a.lambda_visitante))}
+      ${metrica("Veredicto", VEREDICTO[a.veredicto][0], a.motivo)}</div>`;
+  }
+  if (!d.selecciones.length) html += `<div class="vacio"><p>Este partido no tiene mercados evaluados${a ? `: ${esc(a.motivo)}` : "."}</p></div>`;
+  else {
+    html += `<div class="tabla-scroll"><table><thead><tr><th>Apuesta</th><th class="num">Prob.</th><th class="num">Cuota justa</th>
+      <th class="num">Mejor cuota</th><th class="num">Ventaja</th><th class="num">Puntos</th><th>Estado</th><th>Motivo</th>${abierto ? "<th>Tu cuota</th>" : "<th>Resultado</th>"}</tr></thead><tbody>
+      ${d.selecciones.map((s) => `<tr>
+        <td>${esc(s.descripcion)}<div class="nota">${esc(s.nombre_mercado)}</div></td>
+        <td class="num">${pct(s.prob)}</td><td class="num">${num(s.cuota_justa)}</td>
+        <td class="num">${s.cuota ? `${num(s.cuota)}<div class="nota">${esc(s.casa)} · ${s.casas.length} casas</div>` : "—"}</td>
+        <td class="num">${signo(s.ventaja)}</td><td class="num">${s.puntuacion !== null ? num(s.puntuacion, 0) : "—"}</td>
+        <td>${pill(...(ESTADO_SEL[s.estado] || [s.estado, ""]))}</td><td class="nota">${esc(s.motivo)}</td>
+        ${abierto ? `<td class="nota">id <code>${s.id}</code></td>`
+                  : `<td>${s.resultado ? pill(...RESULTADO[s.resultado]) : "—"}</td>`}
+      </tr>`).join("")}</tbody></table></div>`;
+    if (abierto) html += `<p>${comoHacer("cuota", [["id", "el de la tabla"], ["valor", "tu cuota"]])}</p>`;
+  }
+  $("#vista").innerHTML = html;
+}
+
+// ---------- Predicciones ----------
+let filtroPred = "";
+let diasPred = 7;
+const GRUPO_PRED = { pasa: ["Pasa", "bien"], doble: ["Solo dobles", "info"], casi: ["Casi pasa", "alerta"], sospechosa: ["Sospechosa", "mal"], sin_cuota: ["Sin cuota", ""], descartada: ["Descartada (mercado)", ""] };
+
+function resultadoPred(s) {
+  if (s.resultado === "gana") return pill("Se cumplió", "bien");
+  if (s.resultado === "pierde") return pill("No se cumplió", "mal");
+  if (s.resultado === "devuelve") return pill("Devuelta", "");
+  if (s.falta_marcador) return `${pill("Sin marcador", "alerta")}<div class="nota">La API todavía no trae el resultado.</div>
+      ${comoHacer("marcador", [["id", s.partido_id], ["valor", "2-1"]])}`;
+  return pill("Pendiente");
+}
+
+async function vistaPredicciones() {
+  const d = await datos(`predicciones_${diasPred}.json`);
+  const lista = filtroPred ? d.predicciones.filter((s) => s.grupo === filtroPred) : d.predicciones;
+  const filtros = [["", "Todas"], ["pasa", "Pasan"], ["doble", "Solo dobles"], ["casi", "Casi pasan"], ["sospechosa", "Sospechosas"], ["sin_cuota", "Sin cuota"], ["descartada", "Descartadas (mercado)"]];
+  const desc = d.resumen.descartada;
+  let veredictoFiltro = "";
+  if (desc.resueltas >= 1 && desc.acierto !== null && desc.prob_media !== null && desc.prob_mercado_media !== null) {
+    const errModelo = Math.abs(desc.acierto - desc.prob_media), errMercado = Math.abs(desc.acierto - desc.prob_mercado_media);
+    veredictoFiltro = `<div class="caja ${errMercado <= errModelo ? "bien" : "alerta"}"><strong>Filtro "el modelo debe coincidir con el mercado":</strong>
+      en ${desc.resueltas} resultados descartados, el acierto real fue ${pct(desc.acierto)}; el modelo decía ${pct(desc.prob_media)} y el mercado ${pct(desc.prob_mercado_media)}.
+      ${errMercado <= errModelo ? "El mercado estuvo más cerca: el filtro hizo bien en descartarlos." : "El modelo estuvo más cerca: quizá el filtro es demasiado estricto."}
+      ${desc.resueltas < 30 ? " Con tan pocos casos todavía es una señal débil." : ""}</div>`;
+  }
+  let html = `<div class="encabezado"><h1>Predicciones</h1><div class="acciones">
+      ${[7, 30, 90].map((n) => `<button class="dias ${n === diasPred ? "principal" : ""}" data-n="${n}">Últimos ${n} días</button>`).join("")}</div></div>
+    <p class="nota">Todo lo que la web propuso o casi propuso, y si se cumplió, se haya apostado o no. El resultado se pone solo con el marcador real; si la API no lo trae, puedes escribirlo tú desde GitHub.</p>
+    <div class="tabla-scroll" style="margin:12px 0"><table><thead><tr><th>Grupo</th><th class="num">Predicciones</th><th class="num">Resueltas</th>
+      <th class="num">Se cumplieron</th><th class="num">Prob. media</th><th class="num">Acierto real</th><th class="num">ROI (1 unidad)</th></tr></thead><tbody>
+      ${Object.entries(d.resumen).map(([g, r]) => `<tr><td>${pill(...GRUPO_PRED[g])}</td><td class="num">${r.n}</td><td class="num">${r.resueltas}</td>
+        <td class="num">${r.cumplidas}</td><td class="num">${pct(r.prob_media)}</td><td class="num">${pct(r.acierto)}</td><td class="num">${signo(r.roi)}</td></tr>`).join("")}
+    </tbody></table></div>
+    <p class="nota">Si "Pasan" acierta más y rinde mejor que "Casi pasan", los filtros están separando bien. Si el acierto real queda muy por debajo de la probabilidad media, el modelo es demasiado optimista.</p>
+    ${veredictoFiltro}
+    <div class="acciones" style="margin:12px 0">${filtros.map(([v, t]) => `<button class="filtro-pred ${v === filtroPred ? "principal" : ""}" data-v="${v}">${t}</button>`).join("")}</div>`;
+  if (!lista.length) html += `<div class="vacio"><h3>No hay predicciones en este periodo</h3><p class="nota">Aparecen cuando la web analiza partidos con alguna selección que pasa o casi pasa.</p></div>`;
+  else html += `<div class="tabla-scroll"><table><thead><tr><th>Partido</th><th>Apuesta</th><th>Grupo</th><th class="num">Prob.</th><th class="num">Cuota</th><th>Resultado</th></tr></thead><tbody>
+    ${lista.map((s) => `<tr>
+      <td><a href="#partido-${s.partido_id}">${esc(s.local)} vs ${esc(s.visitante)}</a>
+        <div class="nota">${esc(s.competicion || "")} · ${fechaHora(s.fecha_utc)}${s.goles_local !== null && s.estado_partido !== "NS" ? ` · <strong>${s.goles_local}-${s.goles_visitante}</strong>` : ""}</div></td>
+      <td>${esc(s.descripcion)}${s.boleto_id ? `<div class="nota">Apostada en el boleto #${s.boleto_id}</div>` : `<div class="nota">No apostada</div>`}</td>
+      <td>${pill(...GRUPO_PRED[s.grupo])}</td><td class="num">${pct(s.prob)}${s.prob_mercado !== null ? `<div class="nota">mercado ${pct(s.prob_mercado)}</div>` : ""}</td>
+      <td class="num">${s.cuota ? num(s.cuota) : "—"}</td><td>${resultadoPred(s)}</td></tr>`).join("")}
+  </tbody></table></div>`;
+  $("#vista").innerHTML = html;
+  $$(".dias").forEach((b) => b.addEventListener("click", () => { diasPred = Number(b.dataset.n); vistaPredicciones(); }));
+  $$(".filtro-pred").forEach((b) => b.addEventListener("click", () => { filtroPred = b.dataset.v; vistaPredicciones(); }));
+}
+
+// ---------- Historial ----------
+let filtroHistorial = "";
+async function vistaHistorial() {
+  const todos = await datos("boletos.json");
+  const lista = filtroHistorial ? todos.filter((b) => b.estado === filtroHistorial) : todos;
+  const filtros = [["", "Todos"], ["abierto", "Abiertos"], ["en_juego", "En juego"], ["ganado", "Ganados"], ["perdido", "Perdidos"], ["devuelto", "Devueltos"], ["anulado", "Anulados"]];
+  let html = `<div class="encabezado"><h1>Historial</h1><a href="data/historial.csv" download><button>Exportar CSV</button></a></div>
+    <p class="nota">Los boletos no se borran. Si uno tuvo un error, anúlalo: sale de las estadísticas pero sigue aquí. ${comoHacer("anular", [["id", "número del boleto"], ["motivo", "por qué"]])}</p>
+    <div class="acciones" style="margin:12px 0">${filtros.map(([v, t]) => `<button class="filtro ${v === filtroHistorial ? "principal" : ""}" data-v="${v}">${t}</button>`).join("")}</div>`;
+  if (!lista.length) html += `<div class="vacio"><h3>No hay boletos${filtroHistorial ? " con ese estado" : " todavía"}</h3><p class="nota">Cuando una jugada pase los 5 filtros, la próxima actualización crea su boleto sola y aparecerá aquí.</p></div>`;
+  for (const b of lista) {
+    const [txt, tipo] = ESTADO_BOLETO[b.estado] || [b.estado, ""];
+    html += `<div class="tarjeta">
+      <div class="encabezado"><h3>Boleto #${b.id} · ${b.tipo} ${pill(txt, tipo)}</h3>
+        <div class="nota">${fechaHora(b.creado_en)}</div></div>
+      <div class="nota">Stake ${dinero(b.stake)} · cuota ${num(b.cuota_total)} · ${b.estado === "anulado" ? `anulado: ${esc(b.anulado_motivo)}` : `ganancia ${dinero(b.ganancia)}`} · versión de filtros #${b.version_filtros ?? "—"}</div>
+      <div class="tabla-scroll" style="margin-top:8px"><table><thead><tr><th>Partido</th><th>Apuesta</th><th class="num">Cuota tomada</th><th class="num">Cierre</th><th class="num">CLV</th><th class="num">Prob.</th><th>Resultado</th></tr></thead><tbody>
+      ${b.items.map((it) => `<tr><td><a href="#partido-${it.partido_id}">${esc(it.local)} vs ${esc(it.visitante)}</a>
+          <div class="nota">${esc(it.competicion || "")} · ${fechaHora(it.fecha_utc)}${it.goles_local !== null && it.estado_partido !== "NS" ? ` · ${it.goles_local}-${it.goles_visitante}` : ""}</div></td>
+        <td>${esc(it.descripcion)}</td><td class="num">${num(it.cuota_tomada)}</td><td class="num">${it.cuota_cierre ? num(it.cuota_cierre) : "—"}</td>
+        <td class="num">${signo(it.clv)}</td><td class="num">${pct(it.prob_modelo)}</td><td>${it.resultado ? pill(...RESULTADO[it.resultado]) : "Pendiente"}</td></tr>`).join("")}
+      </tbody></table></div>
+    </div>`;
+  }
+  $("#vista").innerHTML = html;
+  $$(".filtro").forEach((b) => b.addEventListener("click", () => { filtroHistorial = b.dataset.v; vistaHistorial(); }));
+}
+
+// ---------- Rendimiento ----------
+function grafico(serie) {
+  if (serie.length < 2) return `<p class="nota">El gráfico aparece cuando haya movimientos en más de un día.</p>`;
+  const valores = serie.map((s) => s.saldo);
+  const min = Math.min(...valores), max = Math.max(...valores), rango = max - min || 1;
+  const puntos = serie.map((s, i) => `${(i / (serie.length - 1)) * 600},${110 - ((s.saldo - min) / rango) * 100}`).join(" ");
+  return `<svg class="grafico" viewBox="0 0 600 120" preserveAspectRatio="none" role="img" aria-label="Evolución del bankroll">
+    <polyline points="${puntos}" fill="none" stroke="var(--verde)" stroke-width="2" vector-effect="non-scaling-stroke"/></svg>
+    <div class="nota" style="display:flex;justify-content:space-between"><span>${esc(serie[0].fecha)} · ${dinero(serie[0].saldo)}</span><span>${esc(serie[serie.length - 1].fecha)} · ${dinero(serie[serie.length - 1].saldo)}</span></div>`;
+}
+
+function tablaGrupos(titulo, filas) {
+  if (!filas.length) return `<h2>${titulo}</h2><p class="nota">Sin boletos liquidados todavía.</p>`;
+  return `<h2>${titulo}</h2><div class="tabla-scroll"><table><thead><tr><th>Grupo</th><th class="num">Boletos</th><th class="num">Acierto</th><th class="num">Apostado</th><th class="num">Ganancia</th><th class="num">ROI</th></tr></thead><tbody>
+    ${filas.map((g) => `<tr><td>${esc(g.nombre)}</td><td class="num">${g.n}</td><td class="num">${pct(g.acierto)}</td><td class="num">${dinero(g.apostado)}</td><td class="num">${dinero(g.ganancia)}</td><td class="num">${signo(g.roi)}</td></tr>`).join("")}
+  </tbody></table></div>`;
+}
+
+async function vistaRendimiento() {
+  const d = await datos("rendimiento.json");
+  const r = d.resumen;
+  const f = d.filtros;
+  let html = `<div class="encabezado"><h1>Rendimiento</h1><span class="nota">${esc(d.temporada.nombre)} · desde ${fechaHora(d.temporada.inicio)}</span></div>`;
+  if (f.pasan.n < 200) html += `<div class="caja alerta">Llevas ${f.pasan.n} selecciones del panel con resultado. Con menos de 200, estos números todavía dependen mucho de la suerte. El CLV es la señal más fiable al principio.</div>`;
+  html += `<div class="metricas">
+    ${metrica("Boletos liquidados", r.liquidados, `${r.ganados} ganados · ${r.perdidos} perdidos · ${r.abiertos} abiertos`)}
+    ${metrica("Acierto", pct(r.acierto), "boletos ganados de los decididos")}
+    ${metrica("ROI", signo(r.roi), `ganancia ${dinero(r.ganancia)} de ${dinero(r.apostado)}`)}
+    ${metrica("CLV medio", signo(r.clv), `${r.clv_n} selecciones con cuota de cierre`)}
+  </div>
+  <div class="tarjeta"><h3>Bankroll virtual</h3>${grafico(d.serie)}</div>
+  <h2>¿Funcionan los filtros?</h2>
+  <p class="nota">Rendimiento apostando 1 unidad a cada selección, aunque no la hayas jugado.</p>
+  <div class="tabla-scroll"><table><thead><tr><th>Grupo</th><th class="num">Selecciones</th><th class="num">Prob. media</th><th class="num">Acierto real</th><th class="num">ROI</th></tr></thead><tbody>
+    ${[["Pasan (panel)", f.pasan], ["Casi pasan", f.casi], ["Sospechosas", f.sospechosas]].map(([n, g]) =>
+      `<tr><td>${n}</td><td class="num">${g.n}</td><td class="num">${pct(g.prob_media)}</td><td class="num">${pct(g.acierto)}</td><td class="num">${signo(g.roi)}</td></tr>`).join("")}
+  </tbody></table></div>
+  <h2>Calibración</h2>
+  <p class="nota">Si el modelo está bien calibrado, el acierto real (barra) queda cerca de la probabilidad media (marca).</p>
+  <div class="tabla-scroll"><table><thead><tr><th>Tramo</th><th class="num">Selecciones</th><th class="num">Prob. media</th><th class="num">Acierto real</th><th>Comparación</th></tr></thead><tbody>
+    ${d.calibracion.map((t) => `<tr><td>${esc(t.tramo)}</td><td class="num">${t.n}</td><td class="num">${pct(t.prob_media)}</td><td class="num">${pct(t.acierto)}</td>
+      <td>${t.n ? `<div class="barra-cal"><span style="width:${(t.acierto || 0) * 100}%"></span><i style="left:${(t.prob_media || 0) * 100}%"></i></div>` : ""}</td></tr>`).join("")}
+  </tbody></table></div>
+  ${tablaGrupos("Por competición (simples)", d.por_competicion)}
+  ${tablaGrupos("Por mercado (simples)", d.por_mercado)}
+  ${tablaGrupos("Simples y dobles", d.por_tipo)}`;
+  $("#vista").innerHTML = html;
+}
+
+// ---------- Configuración ----------
+async function vistaConfiguracion() {
+  const d = await datos("config.json");
+  const repo = d.repositorio ? `<a href="https://github.com/${esc(d.repositorio)}" target="_blank" rel="noopener">${esc(d.repositorio)}</a>` : "el repositorio";
+  let html = `<div class="encabezado"><h1>Configuración</h1></div>
+  <div class="metricas">
+    ${metrica("Modo", d.modo === "demo" ? "Demo" : "Datos reales", d.fuente === "football_data"
+      ? `partidos de football-data.org${d.tiene_football_data ? "" : " (falta la clave)"} · cuotas ${d.tiene_odds_api ? "de The Odds API" : "manuales"}`
+      : `partidos de API-Football${d.tiene_api_football ? "" : " (falta la clave)"}`)}
+    ${metrica("Actualización", "cada hora", "GitHub Actions, sin servidor")}
+    ${metrica("Historial", "en el repositorio", "carpeta estado/, con cada versión en git")}
+  </div>
+  <p class="nota">Los umbrales se cambian en los archivos de la carpeta <code>config</code> de ${repo}; cada cambio crea una versión nueva de filtros. Las claves de las APIs son secretos del repositorio (Settings → Secrets and variables → Actions).</p>
+  <h2>Consultas a las APIs</h2>
+  ${d.consumo.length ? `<div class="tabla-scroll"><table><thead><tr><th>Fecha (UTC)</th><th>Fuente</th><th class="num">Consultas</th></tr></thead><tbody>
+    ${d.consumo.map((r) => `<tr><td>${esc(r.fecha)}</td><td>${esc(r.fuente)}</td><td class="num">${r.usadas}</td></tr>`).join("")}</tbody></table></div>` : `<p class="nota">Todavía no se hizo ninguna consulta a APIs reales.</p>`}
+  <h2>Competiciones</h2>
+  <div class="tabla-scroll"><table><thead><tr><th>Competición</th><th>Tipo</th><th>Grupo</th><th>Confianza</th><th>Activa</th></tr></thead><tbody>
+    ${d.competiciones.map((c) => `<tr><td>${esc(c.nombre)} <span class="nota">${esc(c.pais || "")}</span></td><td>${esc(c.tipo)}</td><td>${esc(c.grupo || "")}</td>
+      <td>${pill(c.confianza, CONFIANZA[c.confianza])}</td><td>${c.activa ? pill("sí", "bien") : pill("no")}</td></tr>`).join("")}</tbody></table></div>
+  <h2>Filtros <span class="nota">config/filtros.json</span></h2><pre>${esc(d.filtros)}</pre>
+  <h2>Bankroll <span class="nota">config/bankroll.json</span></h2><pre>${esc(d.bankroll)}</pre>
+  <h2>Temporadas</h2>
+  <div class="tabla-scroll"><table><thead><tr><th>Nombre</th><th>Inicio</th><th>Fin</th><th class="num">Bankroll inicial</th></tr></thead><tbody>
+    ${d.temporadas.map((t) => `<tr><td>${esc(t.nombre)} ${t.activa ? pill("activa", "bien") : ""}</td><td>${fechaHora(t.inicio)}</td><td>${fechaHora(t.fin)}</td><td class="num">${dinero(t.bankroll_inicial)}</td></tr>`).join("")}</tbody></table></div>
+  <div class="tarjeta" style="margin-top:12px"><h3>Nueva temporada</h3>
+    <p class="nota">Archiva la temporada actual con sus métricas y reinicia el bankroll virtual. No se borra nada.</p>
+    <p>${comoHacer("temporada", [["valor", "nombre, por ejemplo Temporada 2"]])}</p></div>`;
+  $("#vista").innerHTML = html;
+}

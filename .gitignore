@@ -5,8 +5,16 @@ __pycache__/
 .pytest_cache/
 .ruff_cache/
 
-# Datos crudos de terceros: no se redistribuyen (ver README, "Datos y licencias")
-data/raw/
+# Claves privadas (en GitHub van como secretos del repositorio)
+.env
+
+# Archivos de trabajo: la base de datos se reconstruye desde estado/ en cada ejecución,
+# y la caché de las APIs se guarda en la caché de GitHub Actions.
+datos/*
+!datos/LEEME.md
 
 # JSON generados para la web: se crean en GitHub Actions al desplegar
 web/data/
+
+# Configuración local del editor
+.claude/
