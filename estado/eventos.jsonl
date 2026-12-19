@@ -29,3 +29,4 @@
 {"id":29,"fecha":"2026-12-13T11:45:39Z","tipo":"liquidacion","detalle":"Boleto #7 perdido (-20.11 $): Manchester City FC 3-3 Chelsea FC"}
 {"id":30,"fecha":"2026-12-19T20:48:36Z","tipo":"respaldo","detalle":"Copia de seguridad (diario): laboratorio_20261219_154836.db"}
 {"id":31,"fecha":"2026-12-19T20:49:24Z","tipo":"liquidacion","detalle":"Boleto #6 ganado (+14.28 $): SS Lazio 2-1 AS Roma"}
+{"id":32,"fecha":"2026-12-19T21:51:04Z","tipo":"version","detalle":"Nueva versión de filtros #4 (v1.0)"}
