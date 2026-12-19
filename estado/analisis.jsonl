@@ -1,8 +1,8 @@
-{"partido_id":558483,"fecha":"","veredicto":"casi","capa":3,"motivo":"solo el 40% de los últimos partidos lo cumple (mínimo 55%)","lambda_local":1.695,"lambda_visitante":1.581,"version_filtros":4}
-{"partido_id":558484,"fecha":"","veredicto":"no","capa":2,"motivo":"el modelo da a ACF Fiorentina un 28% de ganar y el mercado un 43%: al modelo le falta información de este partido","lambda_local":1.244,"lambda_visitante":1.709,"version_filtros":4}
-{"partido_id":558485,"fecha":"","veredicto":"casi","capa":2,"motivo":"cuota 2.50 fuera del rango 1.50–2.30","lambda_local":1.768,"lambda_visitante":1.195,"version_filtros":4}
-{"partido_id":558487,"fecha":"","veredicto":"casi","capa":3,"motivo":"solo el 40% de los últimos partidos lo cumple (mínimo 55%)","lambda_local":1.765,"lambda_visitante":1.321,"version_filtros":4}
-{"partido_id":558488,"fecha":"","veredicto":"casi","capa":2,"motivo":"probabilidad 54%, mínimo 55%","lambda_local":1.598,"lambda_visitante":1.235,"version_filtros":4}
+{"partido_id":558483,"fecha":"","veredicto":"casi","capa":3,"motivo":"solo el 40% de los últimos partidos lo cumple (mínimo 55%)","lambda_local":1.698,"lambda_visitante":1.577,"version_filtros":4}
+{"partido_id":558484,"fecha":"","veredicto":"no","capa":2,"motivo":"el modelo da a ACF Fiorentina un 28% de ganar y el mercado un 43%: al modelo le falta información de este partido","lambda_local":1.245,"lambda_visitante":1.703,"version_filtros":4}
+{"partido_id":558485,"fecha":"","veredicto":"casi","capa":2,"motivo":"cuota 2.50 fuera del rango 1.50–2.30","lambda_local":1.772,"lambda_visitante":1.193,"version_filtros":4}
+{"partido_id":558487,"fecha":"","veredicto":"casi","capa":3,"motivo":"solo el 40% de los últimos partidos lo cumple (mínimo 55%)","lambda_local":1.768,"lambda_visitante":1.318,"version_filtros":4}
+{"partido_id":558488,"fecha":"","veredicto":"casi","capa":2,"motivo":"probabilidad 54%, mínimo 55%","lambda_local":1.601,"lambda_visitante":1.233,"version_filtros":4}
 {"partido_id":558489,"fecha":"","veredicto":"no","capa":2,"motivo":"el modelo da a SSC Napoli un 30% de ganar y el mercado un 43%: al modelo le falta información de este partido","lambda_local":0.99,"lambda_visitante":1.21,"version_filtros":3}
 {"partido_id":558490,"fecha":"","veredicto":"casi","capa":3,"motivo":"solo el 50% de los últimos partidos lo cumple (mínimo 55%)","lambda_local":1.182,"lambda_visitante":0.67,"version_filtros":3}
 {"partido_id":558492,"fecha":"","veredicto":"no","capa":3,"motivo":"marcan en el 60% y conceden en el 80% de sus partidos","lambda_local":1.621,"lambda_visitante":1.499,"version_filtros":3}
@@ -22,11 +22,11 @@
 {"partido_id":558511,"fecha":"","veredicto":"casi","capa":2,"motivo":"probabilidad 53%, mínimo 55%","lambda_local":1.369,"lambda_visitante":0.693,"version_filtros":3}
 {"partido_id":558512,"fecha":"","veredicto":"casi","capa":4,"motivo":"puntuación 67, mínimo 70","lambda_local":3.066,"lambda_visitante":1.052,"version_filtros":3}
 {"partido_id":558516,"fecha":"","veredicto":"casi","capa":4,"motivo":"puntuación 68, mínimo 70","lambda_local":1.319,"lambda_visitante":1.779,"version_filtros":3}
-{"partido_id":558792,"fecha":"","veredicto":"casi","capa":2,"motivo":"cuota 1.40 fuera del rango 1.50–2.30","lambda_local":2.194,"lambda_visitante":2.661,"version_filtros":4}
-{"partido_id":558795,"fecha":"","veredicto":"no","capa":2,"motivo":"el modelo da a PSV un 71% de ganar y el mercado un 85%: al modelo le falta información de este partido","lambda_local":2.366,"lambda_visitante":0.87,"version_filtros":4}
-{"partido_id":558796,"fecha":"","veredicto":"casi","capa":2,"motivo":"probabilidad 54%, mínimo 55%","lambda_local":1.634,"lambda_visitante":2.247,"version_filtros":4}
-{"partido_id":558797,"fecha":"","veredicto":"no","capa":3,"motivo":"solo el 50% de los últimos partidos lo cumple (mínimo 55%)","lambda_local":1.39,"lambda_visitante":1.985,"version_filtros":4}
-{"partido_id":558798,"fecha":"","veredicto":"no","capa":2,"motivo":"el modelo da a NEC un 42% de ganar y el mercado un 65%: al modelo le falta información de este partido","lambda_local":1.379,"lambda_visitante":1.138,"version_filtros":4}
+{"partido_id":558792,"fecha":"","veredicto":"casi","capa":2,"motivo":"cuota 1.40 fuera del rango 1.50–2.30","lambda_local":2.207,"lambda_visitante":2.655,"version_filtros":4}
+{"partido_id":558795,"fecha":"","veredicto":"no","capa":2,"motivo":"el modelo da a PSV un 71% de ganar y el mercado un 85%: al modelo le falta información de este partido","lambda_local":2.382,"lambda_visitante":0.871,"version_filtros":4}
+{"partido_id":558796,"fecha":"","veredicto":"casi","capa":2,"motivo":"probabilidad 54%, mínimo 55%","lambda_local":1.638,"lambda_visitante":2.243,"version_filtros":4}
+{"partido_id":558797,"fecha":"","veredicto":"no","capa":3,"motivo":"solo el 50% de los últimos partidos lo cumple (mínimo 55%)","lambda_local":1.393,"lambda_visitante":1.982,"version_filtros":4}
+{"partido_id":558798,"fecha":"","veredicto":"no","capa":2,"motivo":"el modelo da a NEC un 42% de ganar y el mercado un 65%: al modelo le falta información de este partido","lambda_local":1.383,"lambda_visitante":1.139,"version_filtros":4}
 {"partido_id":558801,"fecha":"","veredicto":"no","capa":2,"motivo":"el modelo da a AFC Ajax un 53% de ganar y el mercado un 72%: al modelo le falta información de este partido","lambda_local":2.052,"lambda_visitante":1.391,"version_filtros":3}
 {"partido_id":558802,"fecha":"","veredicto":"no","capa":2,"motivo":"el modelo da a SBV Excelsior un 49% de ganar y el mercado un 33%: al modelo le falta información de este partido","lambda_local":1.364,"lambda_visitante":1.834,"version_filtros":3}
 {"partido_id":558803,"fecha":"","veredicto":"casi","capa":3,"motivo":"solo el 50% de los últimos partidos lo cumple (mínimo 55%)","lambda_local":1.784,"lambda_visitante":2.742,"version_filtros":3}
@@ -147,9 +147,9 @@
 {"partido_id":565890,"fecha":"","veredicto":"no","capa":2,"motivo":"el modelo da a 1. FC Köln un 54% de ganar y el mercado un 25%: al modelo le falta información de este partido","lambda_local":2.177,"lambda_visitante":1.451,"version_filtros":3}
 {"partido_id":565891,"fecha":"","veredicto":"casi","capa":3,"motivo":"solo el 50% de los últimos partidos lo cumple (mínimo 55%)","lambda_local":1.224,"lambda_visitante":1.835,"version_filtros":3}
 {"partido_id":565892,"fecha":"","veredicto":"casi","capa":2,"motivo":"probabilidad 53%, mínimo 55%","lambda_local":1.742,"lambda_visitante":1.796,"version_filtros":3}
-{"partido_id":565893,"fecha":"","veredicto":"casi","capa":3,"motivo":"solo el 20% de los últimos partidos lo cumple (mínimo 55%)","lambda_local":1.114,"lambda_visitante":1.044,"version_filtros":4}
-{"partido_id":565897,"fecha":"","veredicto":"casi","capa":3,"motivo":"solo el 50% de los últimos partidos lo cumple (mínimo 55%)","lambda_local":2.165,"lambda_visitante":1.321,"version_filtros":4}
-{"partido_id":565900,"fecha":"","veredicto":"no","capa":2,"motivo":"el modelo da a TSG 1899 Hoffenheim un 40% de ganar y el mercado un 53%: al modelo le falta información de este partido","lambda_local":1.288,"lambda_visitante":1.413,"version_filtros":4}
+{"partido_id":565893,"fecha":"","veredicto":"casi","capa":3,"motivo":"solo el 20% de los últimos partidos lo cumple (mínimo 55%)","lambda_local":1.117,"lambda_visitante":1.044,"version_filtros":4}
+{"partido_id":565897,"fecha":"","veredicto":"casi","capa":3,"motivo":"solo el 50% de los últimos partidos lo cumple (mínimo 55%)","lambda_local":2.159,"lambda_visitante":1.323,"version_filtros":4}
+{"partido_id":565900,"fecha":"","veredicto":"no","capa":2,"motivo":"el modelo da a TSG 1899 Hoffenheim un 40% de ganar y el mercado un 53%: al modelo le falta información de este partido","lambda_local":1.289,"lambda_visitante":1.415,"version_filtros":4}
 {"partido_id":567358,"fecha":"","veredicto":"no","capa":3,"motivo":"solo el 50% de los últimos partidos lo cumple (mínimo 55%)","lambda_local":1.563,"lambda_visitante":1.223,"version_filtros":3}
 {"partido_id":567359,"fecha":"","veredicto":"pasa","capa":5,"motivo":"pasa todos los filtros","lambda_local":0.602,"lambda_visitante":1.656,"version_filtros":3}
 {"partido_id":567360,"fecha":"","veredicto":"no","capa":2,"motivo":"el modelo da a Sport Lisboa e Benfica un 45% de ganar y el mercado un 81%: al modelo le falta información de este partido","lambda_local":1.56,"lambda_visitante":1.223,"version_filtros":3}
