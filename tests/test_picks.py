@@ -6,12 +6,16 @@ from pipeline.models.dixon_coles import DixonColes
 from pipeline.picks import (
     BaseRates,
     Event,
+    apply_shrink,
     band_of,
     goal_events,
+    learn_shrink,
     resolve,
     select_match_picks,
+    shrink_k,
     stat_events,
 )
+from pipeline.tickets import adjust_legs
 
 UNITS = {"goals": "goles", "corners": "córners"}
 
@@ -136,3 +140,33 @@ def test_live_picks_resolves_published_top():
     assert out["n"] == 2 and out["hits"] == 1
     hits = {r["label"]: r["hit"] for r in out["recent"]}
     assert hits == {"Más de 1.5 goles": True, "Más de 8.5 córners": False}
+
+
+# ------------------------------------------------------------------ corrección k compartida
+def test_apply_shrink_scalar_and_vector_agree():
+    assert abs(apply_shrink(0.9, 0.7, 0.5) - 0.8) < 1e-12
+    assert apply_shrink(0.9, None, 0.5) == 0.9
+    assert apply_shrink(0.9, float("nan"), 0.5) == 0.9
+    out = apply_shrink(pd.Series([0.9, 0.9]), pd.Series([0.7, None]), pd.Series([0.5, 0.5]))
+    assert np.allclose(out, [0.8, 0.9])
+
+
+def test_learn_shrink_thresholds_and_group_fallback():
+    rng = np.random.default_rng(0)
+    few = pd.DataFrame({"prob": [0.8] * 99, "base": [0.6] * 99, "hit": [1] * 99, "group": ["goles"] * 99})
+    assert learn_shrink(few) is None
+    assert shrink_k(None, "goles") == 1.0
+    n_g, n_c = 400, 150  # goles tiene su propio k; corners usa el global
+    hist = pd.DataFrame({
+        "prob": np.full(n_g + n_c, 0.8), "base": np.full(n_g + n_c, 0.6),
+        "hit": rng.random(n_g + n_c) < 0.7, "group": ["goles"] * n_g + ["corners"] * n_c,
+    })
+    shrink = learn_shrink(hist)
+    assert set(shrink["by_group"]) == {"goles"}
+    assert shrink_k(shrink, "goles") == shrink["by_group"]["goles"]["k"]
+    assert shrink_k(shrink, "corners") == shrink["k"]
+
+
+def test_production_and_ticket_adjustment_use_same_formula():
+    leg = {"prob": 0.9, "base": 0.7}
+    assert adjust_legs([leg], 0.5)[0]["prob"] == round(apply_shrink(0.9, 0.7, 0.5), 4)

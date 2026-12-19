@@ -26,11 +26,11 @@ from .picks import (
     actual_values,
     band_of,
     goal_events,
+    learn_shrink,
     resolve,
     select_match_picks,
     stat_events,
 )
-from .tickets import shrink_factor
 
 MODELS = ["dixon_coles", "elo", "naive", "bookmaker"]
 
@@ -177,25 +177,10 @@ def picks_performance(
                 # lo que habría acertado el promedio de la liga en esos mismos sucesos
                 "avg_base": None if base.empty else round(float(base.mean()), 4)}
 
-    # Corrección del sesgo de selección ("maldición del ganador"): al quedarse con los sucesos
-    # más probables se eligen justo aquellos en que el modelo más se pasó. Se ajusta
-    #     p_publicada = base + k · (p_modelo − base)
-    # con k estimado por mínimos cuadrados sobre los picks del backtest (0.3 ≤ k ≤ 1).
-    # Solo se aplica a predicciones FUTURAS: las métricas del backtest se publican sin ajustar.
-    # Se estima con TODOS los candidatos (también los que usan los tickets), y además por tipo
-    # de jugada cuando hay datos suficientes: así cada tipo se corrige según su propio historial.
-    sel = allc.dropna(subset=["base"]) if "base" in allc else allc.iloc[0:0]
-    shrink = None
-    if len(sel) >= 100:
-        shrink = {
-            "k": round(shrink_factor(sel), 3), "n": int(len(sel)),
-            "by_group": {
-                grp: {"k": round(shrink_factor(g), 3), "n": int(len(g)),
-                      "hit_rate": round(float(g["hit"].mean()), 4),
-                      "avg_prob": round(float(g["prob"].mean()), 4)}
-                for grp, g in sel.groupby("group") if len(g) >= 300
-            },
-        }
+    # Corrección del sesgo de selección (ver picks.learn_shrink). Se estima con TODOS los
+    # candidatos del backtest (también los que usan los tickets) y se aplica solo a las
+    # predicciones FUTURAS: las métricas del top se publican sin ajustar.
+    shrink = learn_shrink(allc)
 
     weeks = top.groupby("week")
     all3 = weeks.apply(lambda g: bool(g.head(3)["hit"].all()) if len(g) >= 3 else np.nan,

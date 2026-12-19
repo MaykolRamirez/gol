@@ -30,7 +30,7 @@ from dataclasses import dataclass
 import numpy as np
 import pandas as pd
 
-from .picks import actual_values, resolve
+from .picks import actual_values, apply_shrink, learn_shrink, resolve, shrink_factor, shrink_k
 
 QUALITY_KEYS = ("leg_min_prob", "ticket_min_prob", "min_lift", "max_legs", "max_tickets")
 
@@ -258,17 +258,14 @@ def backtest_tickets(picks: pd.DataFrame, strategies: list[Strategy]) -> dict:
     picks["base"] = pd.to_numeric(picks["base"], errors="coerce")
     picks["prob_raw"] = picks["prob"]
     seasons = sorted(picks["season"].unique())
-    # Capa 1: corrección por tipo de jugada
+    # Capa 1: corrección por tipo de jugada, con la misma regla que producción (picks.learn_shrink)
     for s in seasons:
-        prev = picks[picks["season"] < s].dropna(subset=["base"]).assign(prob=lambda d: d["prob_raw"])
-        if len(prev) < 100:
+        shrink = learn_shrink(picks[picks["season"] < s].assign(prob=lambda d: d["prob_raw"]))
+        if shrink is None:
             continue
-        k_all = shrink_factor(prev)
-        k_grp = {g: shrink_factor(d) for g, d in prev.groupby("group") if len(d) >= 300}
-        mask = (picks["season"] == s) & picks["base"].notna()
-        k = picks.loc[mask, "group"].map(k_grp).fillna(k_all)
-        base = picks.loc[mask, "base"]
-        picks.loc[mask, "prob"] = base + k * (picks.loc[mask, "prob_raw"] - base)
+        mask = picks["season"] == s
+        k = picks.loc[mask, "group"].map(lambda g: shrink_k(shrink, g))
+        picks.loc[mask, "prob"] = apply_shrink(picks.loc[mask, "prob_raw"], picks.loc[mask, "base"], k)
 
     # Capa 2: cada estrategia vuelve a elegir lo más extremo y reintroduce el sesgo. Con las
     # jugadas que ESA estrategia eligió en temporadas anteriores se aprende su propio factor.
@@ -323,16 +320,12 @@ def backtest_tickets(picks: pd.DataFrame, strategies: list[Strategy]) -> dict:
     return {"strategies": out, "weeks": int(weeks), "by_legs": by_legs(all_tickets)}
 
 
-def _adjust(prob: float, base: float | None, k: float) -> float:
-    if not _valid(base):
-        return float(prob)
-    return float(base + k * (prob - base))
-
-
 def adjust_legs(legs: list[dict], k: float) -> list[dict]:
     """Aplica el factor aprendido de la estrategia: prob_pick = antes, prob = corregida."""
-    return [{**leg, "prob_pick": leg["prob"], "prob": round(_adjust(leg["prob"], leg.get("base"), k), 4)}
-            for leg in legs]
+    return [
+        {**leg, "prob_pick": leg["prob"], "prob": round(apply_shrink(leg["prob"], leg.get("base"), k), 4)}
+        for leg in legs
+    ]
 
 
 def _max_streak(flags: np.ndarray) -> int:
@@ -341,14 +334,6 @@ def _max_streak(flags: np.ndarray) -> int:
         cur = cur + 1 if f else 0
         best = max(best, cur)
     return int(best)
-
-
-def shrink_factor(df: pd.DataFrame) -> float:
-    """k de p_ajustada = base + k·(p − base), por mínimos cuadrados, acotado a [0.3, 1]."""
-    d = df["prob"].to_numpy(dtype=float) - df["base"].to_numpy(dtype=float)
-    r = df["hit"].to_numpy(dtype=float) - df["base"].to_numpy(dtype=float)
-    den = float(np.sum(d * d))
-    return float(np.clip(np.sum(d * r) / den, 0.3, 1.0)) if den > 0 else 1.0
 
 
 def stable_json(obj) -> str:

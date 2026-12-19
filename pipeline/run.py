@@ -26,7 +26,7 @@ from .export import DISCLAIMER, SCHEMA_VERSION, teams_payload, write_json
 from .models.counts import TeamCountModel
 from .models.dixon_coles import DixonColes
 from .models.elo import EloConfig, run_elo
-from .picks import BaseRates, band_of, select_match_picks
+from .picks import BaseRates, apply_shrink, band_of, select_match_picks, shrink_k
 from .predict import predict_fixtures
 from .prediction_log import append_chain, append_predictions, read_log, verify_chain
 from .report import RunReport
@@ -130,7 +130,7 @@ def run(
         if not bt_df.empty:
             bt_df = bt_df[~bt_df["group"].isin(exclude)]
         tickets_bt[league.id] = backtest_tickets(bt_df, strategies)
-        shrink = pperf.get("shrink") or {}
+        shrink = pperf.get("shrink")
         if pperf.get("n"):
             o = pperf["overall"]
             report.info(f"{league.name} · top {picks_cfg['top_n']} semanal en el backtest: acertó "
@@ -151,11 +151,10 @@ def run(
                 d = e.as_dict(p["home"], p["away"], units)
                 # "prob" publicada = corregida por el sesgo de selección; "prob_model" = la del modelo.
                 # El factor se aprende del historial de cada tipo de jugada (si hay datos) o global.
-                k = (shrink.get("by_group", {}).get(e.group) or shrink).get("k", 1.0)
+                k = shrink_k(shrink, e.group)
                 d["prob_model"] = d["prob"]
                 d["shrink_k"] = k
-                if e.base is not None:
-                    d["prob"] = round(float(e.base + k * (e.prob - e.base)), 4)
+                d["prob"] = round(apply_shrink(e.prob, e.base, k), 4)
                 cands.append({
                     **d, "band": band,
                     "track": pperf.get("by_group_band", {}).get(f"{e.group}|{band}"),

@@ -26,6 +26,7 @@ from __future__ import annotations
 from dataclasses import asdict, dataclass
 
 import numpy as np
+import pandas as pd
 
 from .markets import outcome_probs, over_prob
 
@@ -237,3 +238,56 @@ def band_of(p: float) -> str:
         if lo <= p < hi or (hi == 1.0 and p == 1.0):
             return f"{int(lo * 100)}-{int(hi * 100)}"
     return "<60"
+
+
+# ------------------------------------------------------------------ corrección del sesgo de selección
+# Al quedarse con los sucesos más probables se eligen justo aquellos en que el modelo más se
+# pasó ("maldición del ganador"). La probabilidad publicada se acerca a la frecuencia de la liga:
+#     p_publicada = base + k · (p_modelo − base),   0.3 ≤ k ≤ 1
+# Producción y backtest usan ESTAS funciones, para que el historial que muestra la web sea el
+# del mismo procedimiento que se publica.
+SHRINK_MIN_ALL = 100  # sucesos con base necesarios para estimar el k global
+SHRINK_MIN_GROUP = 300  # ... y para darle a un tipo de jugada su propio k
+
+
+def shrink_factor(df: pd.DataFrame) -> float:
+    """k de p_ajustada = base + k·(p − base), por mínimos cuadrados, acotado a [0.3, 1]."""
+    d = df["prob"].to_numpy(dtype=float) - df["base"].to_numpy(dtype=float)
+    r = df["hit"].to_numpy(dtype=float) - df["base"].to_numpy(dtype=float)
+    den = float(np.sum(d * d))
+    return float(np.clip(np.sum(d * r) / den, 0.3, 1.0)) if den > 0 else 1.0
+
+
+def learn_shrink(history: pd.DataFrame) -> dict | None:
+    """Aprende k (global y por tipo de jugada) de un historial con columnas prob, base, hit, group.
+    None si no hay datos suficientes (entonces no se corrige: k = 1)."""
+    if history.empty or "base" not in history:
+        return None
+    sel = history.dropna(subset=["base"])
+    if len(sel) < SHRINK_MIN_ALL:
+        return None
+    return {
+        "k": round(shrink_factor(sel), 3), "n": int(len(sel)),
+        "by_group": {
+            grp: {"k": round(shrink_factor(g), 3), "n": int(len(g)),
+                  "hit_rate": round(float(g["hit"].mean()), 4),
+                  "avg_prob": round(float(g["prob"].mean()), 4)}
+            for grp, g in sel.groupby("group") if len(g) >= SHRINK_MIN_GROUP
+        },
+    }
+
+
+def shrink_k(shrink: dict | None, group: str) -> float:
+    """k que corresponde a un tipo de jugada: el suyo si lo tiene, si no el global, si no 1."""
+    if not shrink:
+        return 1.0
+    return (shrink.get("by_group", {}).get(group) or shrink).get("k", 1.0)
+
+
+def apply_shrink(prob, base, k):
+    """p_publicada = base + k·(p − base). Si no hay base (None/NaN) devuelve prob sin cambios.
+    Acepta escalares (devuelve float) o arreglos/Series (devuelve ndarray)."""
+    p = np.asarray(prob, dtype=float)
+    b = np.asarray(np.nan if base is None else base, dtype=float)
+    out = np.where(np.isnan(b), p, b + np.asarray(k, dtype=float) * (p - b))
+    return float(out) if out.ndim == 0 else out
