@@ -1,1 +1,1 @@
-"""Servicios: recolección de datos, análisis, boletos, métricas y mantenimiento."""
+"""Servicios: recolección de datos, análisis, tickets, métricas y mantenimiento."""

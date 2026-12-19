@@ -31,14 +31,12 @@ API_FOOTBALL_KEY = os.getenv("API_FOOTBALL_KEY", "").strip()
 API_FOOTBALL_LIMITE_DIARIO = int(os.getenv("API_FOOTBALL_LIMITE_DIARIO") or "100")
 API_FOOTBALL_RESERVA = int(os.getenv("API_FOOTBALL_RESERVA") or "10")
 FOOTBALL_DATA_KEY = os.getenv("FOOTBALL_DATA_KEY", "").strip()
-ODDS_API_KEY = os.getenv("ODDS_API_KEY", "").strip()
 
 # De dónde salen los partidos en modo real: football_data (gratis, temporada actual) o api_football.
+# Las estadísticas (córners, faltas, tarjetas, tiros) salen siempre de football-data.co.uk, sin clave.
 _fuente = os.getenv("FUENTE_PARTIDOS", "").strip().lower()
 FUENTE_PARTIDOS = _fuente if _fuente in ("football_data", "api_football") else (
     "football_data" if FOOTBALL_DATA_KEY or not API_FOOTBALL_KEY else "api_football")
-ODDS_API_LIMITE_DIARIO = int(os.getenv("ODDS_API_LIMITE_DIARIO") or "8")  # solo hasta conocer los créditos restantes
-ODDS_API_DIA_RENOVACION = min(28, max(1, int(os.getenv("ODDS_API_DIA_RENOVACION") or "1")))
 
 _modo = os.getenv("MODO", "").strip().lower()
 MODO = _modo if _modo in ("demo", "real") else ("real" if API_FOOTBALL_KEY or FOOTBALL_DATA_KEY else "demo")
@@ -72,5 +70,9 @@ def filtros() -> dict:
     return cargar_json("filtros.json")
 
 
-def bankroll() -> dict:
-    return cargar_json("bankroll.json")
+def tickets() -> dict:
+    return cargar_json("tickets.json")
+
+
+def variantes() -> list[dict]:
+    return cargar_json("variantes.json")["variantes"]

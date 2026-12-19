@@ -1,32 +1,32 @@
-"""El backtest debe usar solo datos del pasado y calcular bien los resultados."""
+"""El backtest debe usar solo datos del pasado y resolver bien los pronósticos."""
 import csv
 import random
 from datetime import date, timedelta
 
 from backend import backtest as bt
 
-CAMPOS = ["Div", "Date", "Time", "HomeTeam", "AwayTeam", "FTHG", "FTAG", "B365H", "B365D", "B365A", "PSH", "PSD", "PSA",
-          "WHH", "WHD", "WHA", "B365>2.5", "B365<2.5", "P>2.5", "P<2.5", "PSCH", "PSCD", "PSCA", "PC>2.5", "PC<2.5"]
+CAMPOS = ["Div", "Date", "Time", "HomeTeam", "AwayTeam", "FTHG", "FTAG", "HTHG", "HTAG", "HS", "AS", "HST", "AST",
+          "HF", "AF", "HC", "AC", "HY", "AY", "HR", "AR", "AvgCH", "AvgCD", "AvgCA", "AvgC>2.5", "AvgC<2.5"]
 
 
-def _csv_sintetico(ruta, temporadas_vueltas=4, semilla=1):
+def _csv_sintetico(ruta, vueltas=4, semilla=1):
     rng = random.Random(semilla)
     equipos = [f"Equipo {i}" for i in range(8)]
     fuerza = {e: 0.6 + i * 0.15 for i, e in enumerate(equipos)}
     filas, dia = [], date(2024, 8, 10)
-    for _ in range(temporadas_vueltas):
+    for _ in range(vueltas):
         for i, a in enumerate(equipos):
             for b in equipos[i + 1:]:
                 for loc, vis in ((a, b), (b, a)):
                     gl = sum(rng.random() < 0.3 * fuerza[loc] for _ in range(5))
                     gv = sum(rng.random() < 0.22 * fuerza[vis] for _ in range(5))
-                    favorito = fuerza[loc] * 1.2 > fuerza[vis]
-                    h, d, a_ = (1.8, 3.6, 4.5) if favorito else (3.2, 3.4, 2.2)
-                    fila = {"Div": "E0", "Date": dia.strftime("%d/%m/%Y"), "Time": "15:00", "HomeTeam": loc, "AwayTeam": vis,
-                            "FTHG": gl, "FTAG": gv, "B365H": h, "B365D": d, "B365A": a_, "PSH": h + 0.05, "PSD": d, "PSA": a_ + 0.05,
-                            "WHH": h - 0.05, "WHD": d, "WHA": a_ - 0.05, "B365>2.5": 1.9, "B365<2.5": 1.9, "P>2.5": 1.95,
-                            "P<2.5": 1.92, "PSCH": h, "PSCD": d, "PSCA": a_, "PC>2.5": 1.9, "PC<2.5": 1.95}
-                    filas.append(fila)
+                    filas.append({"Div": "E0", "Date": dia.strftime("%d/%m/%Y"), "Time": "15:00", "HomeTeam": loc, "AwayTeam": vis,
+                                  "FTHG": gl, "FTAG": gv, "HTHG": 0, "HTAG": 0,
+                                  "HS": int(8 + 6 * fuerza[loc] + rng.randint(-3, 3)), "AS": int(6 + 6 * fuerza[vis] + rng.randint(-3, 3)),
+                                  "HST": 4, "AST": 3, "HF": rng.randint(7, 15), "AF": rng.randint(7, 15),
+                                  "HC": int(3 + 3 * fuerza[loc] + rng.randint(-2, 2)), "AC": int(2 + 3 * fuerza[vis] + rng.randint(-2, 2)),
+                                  "HY": rng.randint(0, 4), "AY": rng.randint(0, 4), "HR": 0, "AR": 0,
+                                  "AvgCH": 2.0, "AvgCD": 3.4, "AvgCA": 3.8, "AvgC>2.5": 1.9, "AvgC<2.5": 1.95})
                     dia += timedelta(days=1)
     with open(ruta, "w", newline="", encoding="utf-8") as f:
         w = csv.DictWriter(f, fieldnames=CAMPOS)
@@ -34,15 +34,14 @@ def _csv_sintetico(ruta, temporadas_vueltas=4, semilla=1):
         w.writerows(filas)
 
 
-def test_lectura_y_cuotas(tmp_path):
+def test_lectura(tmp_path):
     ruta = tmp_path / "E0_2425.csv"
     _csv_sintetico(ruta)
     partidos = bt.leer_csv(ruta)
     assert len(partidos) == 8 * 7 * 4
-    cuotas, cierre = bt.cuotas_de(partidos[0]["fila"])
-    assert len(cuotas[("1X2", "local", 0.0)]) == 3
-    assert len(cuotas[("GOLES", "mas", 2.5)]) == 2
-    assert ("1X2", "local", 0.0) in cierre
+    p = partidos[0]
+    assert p["corners_l"] is not None and p["faltas_v"] is not None and p["cierre_local"] == 2.0
+    assert [x["fecha"] for x in partidos] == sorted(x["fecha"] for x in partidos)
 
 
 def test_solo_usa_el_pasado_y_resuelve(tmp_path):
@@ -50,12 +49,21 @@ def test_solo_usa_el_pasado_y_resuelve(tmp_path):
     _csv_sintetico(ruta)
     filas, faltan = bt.ejecutar(["E0"], ["2425"], bt.configuracion(), carpeta=tmp_path)
     assert not faltan
-    assert filas, "debería haber selecciones evaluadas"
-    primera_fecha = bt.leer_csv(ruta)[0]["fecha"].strftime("%Y-%m-%d")
-    # Al principio nadie tiene 8 partidos: no puede haber selecciones el primer día.
+    assert filas, "debería haber pronósticos evaluados"
+    primera_fecha = bt.leer_csv(ruta)[0]["fecha"]
+    # Al principio nadie tiene 8 partidos: no puede haber pronósticos el primer día.
     assert all(f["fecha"] > primera_fecha for f in filas)
-    assert {f["resultado"] for f in filas} <= {"gana", "pierde", "devuelve"}
+    assert {f["resultado"] for f in filas} <= {"gana", "pierde"}
+    assert {f["mercado"] for f in filas} & {"CORNERS", "FALTAS", "TIROS"}, "faltan mercados de estadísticas"
     r = bt.resumen(filas)
-    assert r["n"] == len(filas)
-    b = bt.simular_bankroll(filas)
-    assert b["final"] > 0
+    assert r["n"] == len(filas) and 0 <= r["acierto"] <= 1 and r["brier"] is not None
+    assert "Oficial (filtros.json)" in bt.variantes(filas, bt.configuracion())
+    tickets = bt.simular_tickets(filas)
+    assert all(t["acertados"] <= t["n"] for t in tickets.values())
+
+
+def test_prob_mercado_sin_margen():
+    fila = {"cierre_local": 2.0, "cierre_empate": 4.0, "cierre_visitante": 4.0, "cierre_mas25": 1.9, "cierre_menos25": 1.9}
+    assert abs(bt._prob_mercado(("1X2", "local", 0.0), fila) - 0.5) < 1e-9
+    assert abs(bt._prob_mercado(("GOLES", "menos", 2.5), fila) - 0.5) < 1e-9
+    assert bt._prob_mercado(("CORNERS", "mas", 9.5), fila) is None

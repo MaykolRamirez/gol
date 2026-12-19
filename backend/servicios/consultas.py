@@ -1,46 +1,37 @@
 """Lo que muestra cada pantalla de la web, armado desde la base de datos.
 
-Antes eran las rutas /api del servidor local. Ahora exportar.py guarda cada respuesta como un
-archivo JSON que publica GitHub Pages.
+exportar.py guarda cada respuesta como un archivo JSON que publica GitHub Pages.
 """
 import json
 from datetime import datetime, timedelta, timezone
 
 from .. import config, reloj
 from ..db import fila, filas, leer_estado, tx
-from ..fuentes import odds_api
 from ..motor import mercados
-from . import analisis, boletos, versiones
+from . import analisis, versiones
+from .panel import esperados
 
-DIAS_NOVEDADES = 3  # liquidaciones recientes que se muestran en la pantalla Hoy
+DIAS_NOVEDADES = 3
+DIAS_FICHAS = 60
 
 
 def estado() -> dict:
     hoy_utc = datetime.now(timezone.utc).date()
     with tx() as c:
-        est = boletos.estado_apostador(c)
-        novedades = filas(c, "SELECT * FROM eventos WHERE fecha>? AND tipo IN ('liquidacion','boleto_creado') "
+        novedades = filas(c, "SELECT * FROM eventos WHERE fecha>? AND tipo IN ('ticket_creado','ticket_resuelto') "
                              "ORDER BY id DESC LIMIT 20",
                           (reloj.iso(reloj.ahora() - timedelta(days=DIAS_NOVEDADES)),))
         consumo = filas(c, "SELECT fuente, usadas FROM consumo_api WHERE fecha=?", (hoy_utc.isoformat(),))
         ultimo_ciclo = leer_estado(c, "ultimo_ciclo")
         avisos = json.loads(leer_estado(c, "ultimos_avisos", "[]") or "[]")
         version = versiones.actual(c)
-        odds_restantes = leer_estado(c, "odds_api_restantes")
-    real_con_odds = bool(config.ODDS_API_KEY) and config.MODO == "real"
+        con_estadisticas = fila(c, "SELECT COUNT(*) AS n FROM estadisticas")["n"]
     return {
         "modo": config.MODO, "ahora": reloj.iso(), "zona_horaria": config.ZONA_HORARIA_UTC,
-        "repositorio": config.REPOSITORIO,
-        "boletos_automaticos": bool(config.bankroll().get("boletos_automaticos", True)),
-        **{k: v for k, v in est.items() if k != "temporada"}, "temporada": est["temporada"]["nombre"],
-        "tope_diario_pct": config.bankroll()["tope_diario"],
-        "novedades": novedades, "ultimo_ciclo": ultimo_ciclo, "avisos": avisos,
-        "consumo": consumo, "limite_api_football": config.API_FOOTBALL_LIMITE_DIARIO,
-        "fuente": config.FUENTE_PARTIDOS, "tiene_odds_api": bool(config.ODDS_API_KEY),
-        "odds_api_restantes": odds_restantes,
-        "odds_api_cupo": odds_api.cupo_hoy(fijar=False) if real_con_odds else None,
-        "odds_api_dias_renovacion": odds_api.dias_hasta_renovacion(hoy_utc, config.ODDS_API_DIA_RENOVACION),
+        "repositorio": config.REPOSITORIO, "fuente": config.FUENTE_PARTIDOS,
+        "novedades": novedades, "ultimo_ciclo": ultimo_ciclo, "avisos": avisos, "consumo": consumo,
         "version_filtros": version, "version_nombre": config.filtros().get("version"),
+        "partidos_con_estadisticas": con_estadisticas,
     }
 
 
@@ -54,21 +45,24 @@ def competiciones() -> list[dict]:
                                       p.goles_local, p.goles_visitante, a.veredicto, a.capa, a.motivo
                                FROM partidos p LEFT JOIN analisis a ON a.partido_id=p.id
                                WHERE p.fecha_utc>=? AND p.fecha_utc<=? ORDER BY p.fecha_utc""", (desde, hasta))
+        con_stats = {r["competicion_id"]: r["n"] for r in filas(c, """
+            SELECT p.competicion_id, COUNT(*) AS n FROM estadisticas e JOIN partidos p ON p.id=e.partido_id
+            GROUP BY p.competicion_id""")}
     por_comp = {}
     for p in partidos:
         por_comp.setdefault(p["competicion_id"], []).append(p)
     for comp in comps:
         comp["partidos"] = por_comp.get(comp["id"], [])
+        comp["partidos_con_estadisticas"] = con_stats.get(comp["id"], 0)
     return comps
 
 
-def ids_con_ficha(dias: int = 90) -> list[int]:
-    """Partidos que tienen ficha publicada: los analizados y los de algún boleto."""
+def ids_con_ficha(dias: int = DIAS_FICHAS) -> list[int]:
+    """Partidos que tienen ficha publicada: los analizados recientemente y los de algún ticket."""
     with tx() as c:
         return [r["id"] for r in filas(c, """
-            SELECT id FROM partidos WHERE fecha_utc>=? AND (
-              id IN (SELECT partido_id FROM analisis) OR id IN (SELECT partido_id FROM boleto_items))
-            UNION SELECT partido_id FROM boleto_items""", (reloj.iso(reloj.ahora() - timedelta(days=dias)),))]
+            SELECT id FROM partidos WHERE fecha_utc>=? AND id IN (SELECT partido_id FROM analisis)
+            UNION SELECT partido_id FROM ticket_items""", (reloj.iso(reloj.ahora() - timedelta(days=dias)),))]
 
 
 def partido(partido_id: int) -> dict | None:
@@ -78,27 +72,30 @@ def partido(partido_id: int) -> dict | None:
         if not p:
             return None
         a = fila(c, "SELECT * FROM analisis WHERE partido_id=?", (partido_id,))
-        sels = filas(c, "SELECT * FROM selecciones WHERE partido_id=? ORDER BY mercado, linea, seleccion", (partido_id,))
-        cuotas = analisis.cuotas_actuales(c, partido_id)
-    for s in sels:
-        s["descripcion"] = mercados.descripcion(s["mercado"], s["seleccion"], s["linea"], p["local"], p["visitante"])
-        s["nombre_mercado"] = mercados.NOMBRE_MERCADO.get(s["mercado"], s["mercado"])
-        s["casas"] = sorted(({"casa": x[0], "cuota": x[1]}
-                             for x in cuotas.get((s["mercado"], s["seleccion"], float(s["linea"])), [])),
-                            key=lambda x: -x["cuota"])
-    return {"partido": p, "analisis": a, "selecciones": sels}
+        pron = filas(c, "SELECT * FROM pronosticos WHERE partido_id=? ORDER BY estado='pasa' DESC, puntuacion DESC", (partido_id,))
+        stats = fila(c, "SELECT * FROM estadisticas WHERE partido_id=?", (partido_id,))
+    for x in pron:
+        x["descripcion"] = mercados.descripcion(x["mercado"], x["seleccion"], x["linea"], p["local"], p["visitante"])
+        x["nombre_mercado"] = mercados.NOMBRE_MERCADO.get(x["mercado"], x["mercado"])
+    if a:
+        a["esperados"] = esperados(a.get("esperados"))
+    reales = None
+    if stats:
+        reales = {m: [stats[col_l], stats[col_v]] for m, (_, col_l, col_v) in mercados.ESTADISTICAS.items()}
+    return {"partido": p, "analisis": a, "pronosticos": pron, "estadisticas": reales,
+            "nombres": {m: mercados.NOMBRE_MERCADO[m] for m in mercados.ESTADISTICAS}}
 
 
 def configuracion() -> dict:
     with tx() as c:
-        temporadas = filas(c, "SELECT * FROM temporadas ORDER BY id DESC")
         versiones_cfg = filas(c, "SELECT id, fecha, huella FROM config_historial ORDER BY id DESC LIMIT 20")
         consumo = filas(c, "SELECT * FROM consumo_api ORDER BY fecha DESC, fuente LIMIT 30")
         comps = filas(c, "SELECT * FROM competiciones ORDER BY activa DESC, tipo DESC, grupo, nombre")
     return {
         "modo": config.MODO, "repositorio": config.REPOSITORIO,
-        "tiene_api_football": bool(config.API_FOOTBALL_KEY), "tiene_odds_api": bool(config.ODDS_API_KEY),
-        "tiene_football_data": bool(config.FOOTBALL_DATA_KEY), "fuente": config.FUENTE_PARTIDOS,
-        "filtros": config.texto_config("filtros.json"), "bankroll": config.texto_config("bankroll.json"),
-        "competiciones": comps, "temporadas": temporadas, "versiones": versiones_cfg, "consumo": consumo,
+        "tiene_api_football": bool(config.API_FOOTBALL_KEY), "tiene_football_data": bool(config.FOOTBALL_DATA_KEY),
+        "fuente": config.FUENTE_PARTIDOS,
+        "filtros": config.texto_config("filtros.json"), "tickets": config.texto_config("tickets.json"),
+        "variantes": config.texto_config("variantes.json"),
+        "competiciones": comps, "versiones": versiones_cfg, "consumo": consumo,
     }

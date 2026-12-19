@@ -4,7 +4,7 @@ Uso, desde la carpeta del proyecto y con tus claves en el archivo .env:
     uv run python scripts/verificar_cobertura.py
 
 - football-data.org: 1 consulta por competición. Las respuestas quedan guardadas y la web las reutiliza.
-- The Odds API: solo revisa la lista de deportes, que no gasta créditos.
+- football-data.co.uk: 1 descarga del CSV de estadísticas por liga (sin clave).
 - API-Football: 2 consultas por competición (solo si FUENTE_PARTIDOS=api_football).
 """
 import sys
@@ -16,7 +16,7 @@ from backend import config, db, reloj  # noqa: E402
 from backend.fuentes.api_football import ApiFootball  # noqa: E402
 from backend.fuentes.base import ErrorFuente, SinPresupuesto, usadas_hoy  # noqa: E402
 from backend.fuentes.football_data import FootballData  # noqa: E402
-from backend.fuentes.odds_api import OddsApi  # noqa: E402
+from backend.fuentes.football_data_uk import FootballDataUK  # noqa: E402
 from backend.servicios.recolector import temporada_para  # noqa: E402
 
 MARCA = {True: "sí", False: "no", None: "?"}
@@ -66,9 +66,9 @@ def revisar_api_football(activas: list[dict]) -> None:
                 print(f"  Nombre en la API: {info['league']['name']} ({info['country']['name']})")
                 s = next((x for x in info.get("seasons", []) if x["year"] == temporada), None)
                 if s:
-                    cob, fx = s.get("coverage", {}), s.get("coverage", {}).get("fixtures", {})
+                    fx = s.get("coverage", {}).get("fixtures", {})
                     print(f"  Cobertura: estadísticas {MARCA[fx.get('statistics_fixtures')]} · alineaciones "
-                          f"{MARCA[fx.get('lineups')]} · cuotas {MARCA[cob.get('odds')]}")
+                          f"{MARCA[fx.get('lineups')]}")
             partidos = api.partidos_temporada(comp["id"], temporada)
             print(f"  OK: {resumen_partidos(partidos)}\n")
         except (ErrorFuente, SinPresupuesto) as e:
@@ -76,28 +76,21 @@ def revisar_api_football(activas: list[dict]) -> None:
     print(f"Consultas usadas hoy en API-Football: {usadas_hoy('api_football')} de {config.API_FOOTBALL_LIMITE_DIARIO}.\n")
 
 
-def revisar_odds_api(activas: list[dict]) -> None:
-    print("CUOTAS · The Odds API (esta revisión no gasta créditos)\n")
-    if not config.ODDS_API_KEY:
-        print("Falta ODDS_API_KEY en el archivo .env. Regístrate gratis en https://the-odds-api.com\n"
-              "Sin esta clave la web funciona, pero tendrás que escribir tú las cuotas.\n")
-        return
-    try:
-        deportes = {d["key"]: d for d in OddsApi(config.ODDS_API_KEY, config.ODDS_API_LIMITE_DIARIO).deportes()}
-    except ErrorFuente as e:
-        print(f"NO: {e}\n")
-        return
+def revisar_estadisticas(activas: list[dict]) -> None:
+    print("ESTADÍSTICAS · football-data.co.uk (sin clave; 1 descarga por liga)\n")
+    hoy = reloj.hoy_local()
+    fuente = FootballDataUK()
     for comp in activas:
-        clave = comp.get("odds_api")
-        if not clave:
-            print(f"- {comp['nombre']}: sin cuotas automáticas (puedes escribirlas tú)")
-        elif clave in deportes:
-            estado = "con partidos ahora" if deportes[clave].get("active") else "sin partidos en este momento"
-            print(f"- {comp['nombre']}: OK ({estado})")
-        else:
-            print(f"- {comp['nombre']}: NO, The Odds API no tiene «{clave}»")
+        if not comp.get("uk"):
+            print(f"- {comp['nombre']}: sin estadísticas (solo resultado, goles y ambos marcan)")
+            continue
+        try:
+            filas = fuente.estadisticas(comp["uk"], temporada_para(comp.get("calendario", "europeo"), hoy))
+        except ErrorFuente as e:
+            print(f"- {comp['nombre']}: NO, {e}")
+            continue
+        print(f"- {comp['nombre']}: OK, {len(filas)} partidos con córners, faltas, tarjetas y tiros")
     print()
-
 
 def main() -> None:
     db.iniciar()
@@ -107,7 +100,7 @@ def main() -> None:
         revisar_football_data(activas)
     else:
         revisar_api_football(activas)
-    revisar_odds_api(activas)
+    revisar_estadisticas(activas)
 
 
 if __name__ == "__main__":

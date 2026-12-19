@@ -26,7 +26,7 @@ class ApiFootball:
         datos = cache_leer(clave_cache, ttl_minutos)
         if datos is not None:
             return datos
-        # La reserva queda para actualizar resultados de tus boletos (prioridad alta).
+        # La reserva queda para actualizar resultados de pronósticos y tickets (prioridad alta).
         limite = self.limite if prioridad == "alta" else self.limite - self.reserva
         if usadas_hoy(self.nombre) >= limite:
             raise SinPresupuesto("se agotaron las consultas de hoy de API-Football")
@@ -61,17 +61,6 @@ class ApiFootball:
             grupo = ids[i : i + 20]
             datos = self._get("/fixtures", {"ids": "-".join(map(str, grupo))}, ttl_minutos=15, prioridad="alta")
             salida.extend(datos["response"])
-        return salida
-
-    def cuotas(self, liga: int, temporada: int, fecha: str) -> list[dict]:
-        salida, pagina, total = [], 1, 1
-        while pagina <= total and pagina <= 5:
-            datos = self._get(
-                "/odds", {"league": liga, "season": temporada, "date": fecha, "page": pagina}, ttl_minutos=90
-            )
-            salida.extend(datos.get("response", []))
-            total = (datos.get("paging") or {}).get("total", 1) or 1
-            pagina += 1
         return salida
 
     def alineacion(self, partido_id: int) -> bool:

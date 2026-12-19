@@ -1,4 +1,4 @@
-"""Una actualización completa: datos, boletos, cuotas, alineaciones, análisis y boletos automáticos.
+"""Una actualización completa: partidos, resultados, estadísticas, análisis y tickets.
 
 GitHub Actions la ejecuta cada hora (ver backend/ejecutar.py). Si una ejecución se salta,
 la siguiente se pone al día sola.
@@ -10,7 +10,7 @@ import traceback
 from .. import reloj
 from ..db import guardar_estado, tx
 from ..fuentes.base import ErrorFuente, SinPresupuesto
-from . import analisis, automatico, boletos, mantenimiento, recolector, versiones
+from . import analisis, estadisticas, mantenimiento, recolector, resultados, tickets, versiones
 
 _candado = threading.Lock()
 
@@ -31,19 +31,20 @@ def ejecutar(motivo: str = "automático") -> dict:
         if f:
             pasos += [("Partidos", lambda: recolector.cargar_partidos(f)),
                       ("Resultados", lambda: recolector.actualizar_resultados(f))]
-        pasos.append(("Boletos", boletos.procesar))
+        pasos.append(("Estadísticas", estadisticas.cargar))
+        pasos.append(("Resolver", resultados.resolver))
         if f:
-            pasos += [("Cuotas", lambda: recolector.guardar_cuotas(f)),
-                      ("Cuotas extra", recolector.guardar_cuotas_odds_api),
-                      ("Alineaciones", lambda: recolector.actualizar_alineaciones(f))]
-        pasos += [("Análisis", analisis.analizar), ("Apuestas automáticas", automatico.apostar),
-                  ("Boletos", boletos.procesar), ("Mantenimiento", mantenimiento.tareas_diarias)]
+            pasos.append(("Alineaciones", lambda: recolector.actualizar_alineaciones(f)))
+        pasos += [("Análisis", analisis.analizar), ("Tickets", tickets.generar),
+                  ("Mantenimiento", mantenimiento.tareas_diarias)]
 
         for nombre, paso in pasos:
             try:
                 resultado = paso()
-                if isinstance(resultado, list):
+                if isinstance(resultado, list) and nombre != "Tickets":
                     avisos += [f"{nombre}: {x}" for x in resultado]
+                elif nombre == "Tickets" and resultado:
+                    print(f"Tickets creados: {', '.join(f'#{t}' for t in resultado)}")
             except (SinPresupuesto, ErrorFuente) as e:
                 avisos.append(f"{nombre}: {e}")
             except Exception as e:  # noqa: BLE001 - un paso con error no debe detener los demás

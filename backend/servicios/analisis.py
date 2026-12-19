@@ -1,79 +1,90 @@
-"""Analiza los partidos de las próximas 24 horas y guarda el veredicto de cada uno."""
-from collections import defaultdict
+"""Analiza los partidos de las próximas 24 horas y guarda el veredicto y los pronósticos de cada uno."""
+import json
 from datetime import timedelta
 
 from .. import config, reloj
 from ..db import filas, tx
+from ..motor.bases import frecuencias
+from ..motor.conteo import ModeloConteo
 from ..motor.filtros import evaluar_partido
 from ..motor.fuerzas import Modelo, ModeloConjunto
+from ..motor.mercados import ESTADISTICAS
 from . import versiones
 
 VENTANA_HORAS = 24
-
-
-def cuotas_actuales(c, partido_id: int) -> dict:
-    """Última cuota de cada casa para cada selección: {clave: [(casa, cuota, fuente)]}."""
-    salida = defaultdict(list)
-    for r in filas(c, """SELECT mercado, seleccion, linea, casa, cuota, fuente FROM cuotas WHERE id IN (
-                           SELECT MAX(id) FROM cuotas WHERE partido_id=? GROUP BY mercado, seleccion, linea, casa)""", (partido_id,)):
-        salida[(r["mercado"], r["seleccion"], float(r["linea"]))].append((r["casa"], r["cuota"], r["fuente"]))
-    return salida
-
-
-def cuotas_apertura(c, partido_id: int) -> dict:
-    """Primera cuota registrada (promedio de casas) para detectar caídas raras."""
-    acumulado = defaultdict(list)
-    for r in filas(c, """SELECT mercado, seleccion, linea, cuota FROM cuotas WHERE id IN (
-                           SELECT MIN(id) FROM cuotas WHERE partido_id=? AND fuente!='manual'
-                           GROUP BY mercado, seleccion, linea, casa)""", (partido_id,)):
-        acumulado[(r["mercado"], r["seleccion"], float(r["linea"]))].append(r["cuota"])
-    return {k: sum(v) / len(v) for k, v in acumulado.items()}
-
-
 GRUPOS_COPA = ("clubes", "selecciones")
+JUGADOS = "estado IN ('FT','AET','PEN') AND goles_local IS NOT NULL AND goles_visitante IS NOT NULL"
 
 
-def _modelo(c, comp: dict, cfg: dict):
+def _modelo_goles(c, comp: dict, cfg: dict):
     vida, suavizado = cfg["modelo"]["vida_media_dias"], cfg["modelo"]["suavizado"]
     if comp.get("grupo") in GRUPOS_COPA:
         # Copas: cada equipo juega pocos partidos, así que se suman todos sus partidos guardados (liga incluida).
-        # Solo partidos de la temporada actual: es lo único que se descarga de cada competición.
-        jugados = filas(c, """SELECT competicion_id, local_id, visitante_id, goles_local, goles_visitante, fecha_utc
-                              FROM partidos WHERE estado IN ('FT','AET','PEN') AND goles_local IS NOT NULL
-                                AND goles_visitante IS NOT NULL AND fecha_utc<?""", (reloj.iso(),))
+        jugados = filas(c, f"""SELECT competicion_id, local_id, visitante_id, goles_local, goles_visitante, fecha_utc
+                               FROM partidos WHERE {JUGADOS} AND fecha_utc<?""", (reloj.iso(),))
         return ModeloConjunto(jugados, reloj.ahora(), vida, suavizado, competicion_id=comp["id"],
                               peso_otras=cfg["modelo"].get("peso_otras_competiciones", 0.6))
-    jugados = filas(c, """SELECT local_id, visitante_id, goles_local, goles_visitante, fecha_utc FROM partidos
-                          WHERE competicion_id=? AND estado IN ('FT','AET','PEN') AND goles_local IS NOT NULL
-                            AND goles_visitante IS NOT NULL AND fecha_utc<?""", (comp["id"], reloj.iso()))
+    jugados = filas(c, f"""SELECT local_id, visitante_id, goles_local, goles_visitante, fecha_utc FROM partidos
+                           WHERE competicion_id=? AND {JUGADOS} AND fecha_utc<?""", (comp["id"], reloj.iso()))
     return Modelo(jugados, reloj.ahora(), vida, suavizado)
 
 
-def _guardar(c, partido_id: int, veredicto: dict, selecciones: list[dict], lambdas, version) -> None:
+def _medias_goles(modelo) -> tuple[float, float]:
+    if isinstance(modelo, ModeloConjunto):
+        return modelo.media * modelo.factor_local, modelo.media * modelo.factor_visit
+    return modelo.media_local, modelo.media_visitante
+
+
+def _datos_liga(c, comp: dict, cfg: dict):
+    """Modelos de conteo y frecuencias de la liga (temporada actual)."""
+    jugados = filas(c, """SELECT p.local_id, p.visitante_id, p.fecha_utc, p.goles_local, p.goles_visitante, e.*
+                           FROM partidos p LEFT JOIN estadisticas e ON e.partido_id=p.id
+                           WHERE p.competicion_id=? AND p.estado IN ('FT','AET','PEN') AND p.goles_local IS NOT NULL
+                             AND p.goles_visitante IS NOT NULL AND p.fecha_utc<?""",
+                       (comp["id"], reloj.iso()))
+    modelos = {}
+    totales = {}
+    for mercado, (_, col_l, col_v) in ESTADISTICAS.items():
+        datos = [{"local_id": p["local_id"], "visitante_id": p["visitante_id"], "fecha_utc": p["fecha_utc"],
+                  "x": p[col_l], "y": p[col_v]} for p in jugados if p[col_l] is not None and p[col_v] is not None]
+        totales[mercado] = [d["x"] + d["y"] for d in datos]
+        if datos:
+            modelos[mercado] = ModeloConteo(datos, reloj.ahora(), cfg["modelo"]["vida_media_dias"],
+                                            cfg["modelo"].get("suavizado_estadisticas", 4))
+    marcadores = [(p["goles_local"], p["goles_visitante"]) for p in jugados]
+    return modelos, marcadores, totales
+
+
+def _guardar(c, partido_id: int, veredicto: dict, pronosticos: list[dict], esperados: dict, version) -> None:
     momento = reloj.iso()
-    c.execute("""INSERT INTO analisis(partido_id, fecha, veredicto, capa, motivo, lambda_local, lambda_visitante, version_filtros)
-                 VALUES(?,?,?,?,?,?,?,?)
+    lam = esperados.get("GOLES", [None, None])
+    c.execute("""INSERT INTO analisis(partido_id, fecha, veredicto, capa, motivo, lambda_local, lambda_visitante, version_filtros, esperados)
+                 VALUES(?,?,?,?,?,?,?,?,?)
                  ON CONFLICT(partido_id) DO UPDATE SET fecha=excluded.fecha, veredicto=excluded.veredicto, capa=excluded.capa,
                    motivo=excluded.motivo, lambda_local=excluded.lambda_local, lambda_visitante=excluded.lambda_visitante,
-                   version_filtros=excluded.version_filtros""",
-              (partido_id, momento, veredicto["veredicto"], veredicto["capa"], veredicto["motivo"], lambdas[0], lambdas[1], version))
-    # Lo que ya no se evaluó (por ejemplo, el partido cayó en la capa 1) queda como "no pasa".
-    c.execute("UPDATE selecciones SET estado='no', capa=?, motivo=?, actualizada_en=? WHERE partido_id=?",
-              (veredicto["capa"], veredicto["motivo"], momento, partido_id))
-    for s in selecciones:
-        c.execute("""INSERT INTO selecciones(partido_id, mercado, seleccion, linea, prob, p_gana, p_devuelve, cuota, casa, n_casas,
-                       cuota_justa, ventaja, puntuacion, estado, capa, motivo, combinable, version_filtros, actualizada_en,
-                       prob_mercado)
-                     VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)
-                     ON CONFLICT(partido_id, mercado, seleccion, linea) DO UPDATE SET prob=excluded.prob, p_gana=excluded.p_gana,
-                       p_devuelve=excluded.p_devuelve, cuota=excluded.cuota, casa=excluded.casa, n_casas=excluded.n_casas,
-                       cuota_justa=excluded.cuota_justa, ventaja=excluded.ventaja, puntuacion=excluded.puntuacion,
-                       estado=excluded.estado, capa=excluded.capa, motivo=excluded.motivo, combinable=excluded.combinable,
-                       version_filtros=excluded.version_filtros, actualizada_en=excluded.actualizada_en,
-                       prob_mercado=excluded.prob_mercado""",
-                  (partido_id, s["mercado"], s["seleccion"], s["linea"], s["prob"], s["p_gana"], s["p_devuelve"], s["cuota"],
-                   s["casa"], s["n_casas"], s["cuota_justa"], s["ventaja"], s["puntuacion"], s["estado"], s["capa"],
-                   s["motivo"], s["combinable"], version, momento, s.get("prob_mercado")))
+                   version_filtros=excluded.version_filtros, esperados=excluded.esperados""",
+              (partido_id, momento, veredicto["veredicto"], veredicto["capa"], veredicto["motivo"], lam[0], lam[1], version,
+               json.dumps(esperados, separators=(",", ":"))))
+    # Un pronóstico de una evaluación anterior que ya no llega al mínimo se borra (salvo si está en un ticket).
+    claves = {(p["mercado"], p["seleccion"], p["linea"]) for p in pronosticos}
+    for viejo in filas(c, "SELECT id, mercado, seleccion, linea FROM pronosticos WHERE partido_id=?", (partido_id,)):
+        if (viejo["mercado"], viejo["seleccion"], float(viejo["linea"])) not in claves:
+            en_ticket = c.execute("SELECT 1 FROM ticket_items WHERE pronostico_id=?", (viejo["id"],)).fetchone()
+            if en_ticket:
+                c.execute("UPDATE pronosticos SET estado='no', principal=0, motivo=? WHERE id=?",
+                          ("ya no llega a la probabilidad mínima", viejo["id"]))
+            else:
+                c.execute("DELETE FROM pronosticos WHERE id=?", (viejo["id"],))
+    for p in pronosticos:
+        c.execute("""INSERT INTO pronosticos(partido_id, mercado, seleccion, linea, prob, base, lift, esperado, puntuacion, ok3,
+                       estado, capa, motivo, principal, version_filtros, actualizado_en)
+                     VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)
+                     ON CONFLICT(partido_id, mercado, seleccion, linea) DO UPDATE SET prob=excluded.prob, base=excluded.base,
+                       lift=excluded.lift, esperado=excluded.esperado, puntuacion=excluded.puntuacion, ok3=excluded.ok3,
+                       estado=excluded.estado, capa=excluded.capa, motivo=excluded.motivo, principal=excluded.principal,
+                       version_filtros=excluded.version_filtros, actualizado_en=excluded.actualizado_en""",
+                  (partido_id, p["mercado"], p["seleccion"], p["linea"], p["prob"], p["base"], p["lift"], p["esperado"],
+                   p["puntuacion"], p["ok3"], p["estado"], p["capa"], p["motivo"], p["principal"], version, momento))
 
 
 def analizar(partido_ids: list[int] | None = None) -> int:
@@ -90,13 +101,17 @@ def analizar(partido_ids: list[int] | None = None) -> int:
             proximos = filas(c, "SELECT * FROM partidos WHERE estado='NS' AND fecha_utc>? AND fecha_utc<=?",
                              (reloj.iso(ahora), reloj.iso(ahora + timedelta(hours=VENTANA_HORAS))))
         proximos = [p for p in proximos if p["competicion_id"] in comps]
-        modelos = {}
+        por_liga = {}
         for p in proximos:
             cid = p["competicion_id"]
-            if cid not in modelos:
-                modelos[cid] = _modelo(c, comps[cid], cfg)
-            veredicto, selecciones, lambdas = evaluar_partido(
-                p, comps[cid], modelos[cid], cuotas_actuales(c, p["id"]), cuotas_apertura(c, p["id"]),
-                bool(p["alineacion_confirmada"]), cfg)
-            _guardar(c, p["id"], veredicto, selecciones, lambdas, version)
+            if cid not in por_liga:
+                modelo = _modelo_goles(c, comps[cid], cfg)
+                modelos, marcadores, totales = _datos_liga(c, comps[cid], cfg)
+                bases = frecuencias(marcadores, totales, cfg["lineas"], cfg["frecuencia_liga_min_partidos"],
+                                    _medias_goles(modelo), modelos)
+                por_liga[cid] = (modelo, modelos, bases)
+            modelo, modelos, bases = por_liga[cid]
+            veredicto, pronosticos, esperados = evaluar_partido(
+                p, comps[cid], modelo, modelos, bases, bool(p["alineacion_confirmada"]), cfg)
+            _guardar(c, p["id"], veredicto, pronosticos, esperados, version)
     return len(proximos)

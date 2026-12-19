@@ -1,8 +1,9 @@
 """Fuente simulada para probar la web sin API.
 
 Imita las respuestas de API-Football con equipos inventados: 12 equipos por
-competición activa, un partido por equipo cada día, resultados simulados y
-cuotas de cuatro casas ficticias con margen y ruido. Los datos son de ejemplo.
+competición activa, un partido por equipo cada día y resultados simulados. También
+imita los CSV de football-data.co.uk (córners, faltas, tarjetas, tiros) para las
+competiciones que tienen código "uk". Los datos son de ejemplo.
 """
 import json
 import math
@@ -10,12 +11,18 @@ import random
 from datetime import datetime, timedelta, timezone
 
 from .. import config, reloj
-from ..motor.modelo_poisson import probabilidades
 
 EQUIPOS = 12
 PARTIDOS_POR_JORNADA = EQUIPOS // 2
 DIAS_HISTORIAL = 16
-CASAS = ["Casa Alfa", "Casa Beta", "Casa Gamma", "Casa Delta"]
+# estadística: (media del local, media del visitante, columnas de la tabla)
+ESTADISTICAS = {
+    "corners": (5.6, 4.4, "corners_l", "corners_v"),
+    "faltas": (11.5, 12.0, "faltas_l", "faltas_v"),
+    "amarillas": (1.9, 2.2, "amarillas_l", "amarillas_v"),
+    "tiros": (13.5, 11.0, "tiros_l", "tiros_v"),
+    "tiros_puerta": (4.8, 3.9, "tiros_puerta_l", "tiros_puerta_v"),
+}
 PREFIJOS = ["Atlético", "Deportivo", "Real", "Sporting", "Unión", "Racing", "Club", "Juventud"]
 NOMBRES = ["Norte", "Sur", "Oriente", "Poniente", "Andino", "Pacífico", "Central", "Costa",
            "Sierra", "Valle", "Puerto", "Llanura", "Río", "Monte", "Bahía", "Frontera"]
@@ -57,7 +64,9 @@ class FuenteDemo:
             rng.shuffle(nombres)
             self._equipos_cache[liga] = [
                 {"id": liga * 100 + i, "nombre": nombres[i],
-                 "ataque": math.exp(rng.gauss(0, 0.22)), "defensa": math.exp(rng.gauss(0, 0.18))}
+                 "ataque": math.exp(rng.gauss(0, 0.22)), "defensa": math.exp(rng.gauss(0, 0.18)),
+                 # cada equipo tiene su estilo: cuánto genera y cuánto concede de cada estadística
+                 "estilo": {s: (math.exp(rng.gauss(0, 0.2)), math.exp(rng.gauss(0, 0.15))) for s in ESTADISTICAS}}
                 for i in range(EQUIPOS)
             ]
         return self._equipos_cache[liga]
@@ -127,44 +136,34 @@ class FuenteDemo:
     def partidos_por_ids(self, ids: list[int]) -> list[dict]:
         return [self._partido(*self._decodificar(i)) for i in ids]
 
-    def cuotas(self, liga: int, temporada: int, fecha: str) -> list[dict]:
-        return [self._cuotas_partido(liga, fx) for fx in self.partidos_temporada(liga, temporada)
-                if fx["fixture"]["status"]["short"] == "NS" and fx["fixture"]["date"].startswith(fecha)]
-
     def alineacion(self, partido_id: int) -> bool:
         fx = self._partido(*self._decodificar(partido_id))
         return reloj.ahora() >= reloj.leer(fx["fixture"]["date"]) - timedelta(minutes=60)
 
-    def _cuotas_partido(self, liga: int, fx: dict) -> dict:
-        pid = fx["fixture"]["id"]
-        _, ordinal, k = self._decodificar(pid)
-        h, a = self._jornada(liga, ordinal)[k]
-        p = probabilidades(*self._lambdas(liga, h, a))
-        inicio = reloj.leer(fx["fixture"]["date"])
-        tramo = int((inicio - reloj.ahora()).total_seconds() // 7200)
-
-        def cond(clave):
-            pg, pd = p[clave]
-            return pg / (1 - pd) if pd < 1 else pg
-
-        subgrupos = [
-            ("Match Winner", [("Home", ("1X2", "local", 0.0)), ("Draw", ("1X2", "empate", 0.0)), ("Away", ("1X2", "visitante", 0.0))]),
-            ("Home/Away", [("Home", ("DNB", "local", 0.0)), ("Away", ("DNB", "visitante", 0.0))]),
-            ("Both Teams Score", [("Yes", ("AMBOS", "si", 0.0)), ("No", ("AMBOS", "no", 0.0))]),
-        ] + [("Goals Over/Under", [(f"Over {L}", ("GOLES", "mas", L)), (f"Under {L}", ("GOLES", "menos", L))])
-             for L in (1.5, 2.5, 3.5)]
-
-        casas = []
-        for ci, casa in enumerate(CASAS):
-            rng = _rng("cuotas", pid, ci, tramo)
-            margen = rng.uniform(0.045, 0.075)
-            apuestas = {}
-            for nombre, valores in subgrupos:
-                probs = [cond(clave) * math.exp(rng.gauss(0, 0.04)) for _, clave in valores]
-                total = sum(probs)
-                for (etiqueta, _), q in zip(valores, probs):
-                    q = q / total * (1 + margen)
-                    apuestas.setdefault(nombre, []).append({"value": etiqueta, "odd": f"{max(1.01, 1 / q):.2f}"})
-            casas.append({"id": ci + 1, "name": casa,
-                          "bets": [{"id": i + 1, "name": n, "values": v} for i, (n, v) in enumerate(apuestas.items())]})
-        return {"fixture": {"id": pid}, "bookmakers": casas}
+    # Misma interfaz que FootballDataUK
+    def estadisticas(self, codigo: str, temporada: int) -> list[dict]:
+        liga = next((c["id"] for c in config.competiciones() if c.get("uk") == codigo), None)
+        if liga is None:
+            return []
+        eq = self._equipos(liga)
+        salida = []
+        for fx in self.partidos_temporada(liga, temporada):
+            if fx["fixture"]["status"]["short"] != "FT":
+                continue
+            pid = fx["fixture"]["id"]
+            _, ordinal, k = self._decodificar(pid)
+            h, a = self._jornada(liga, ordinal)[k]
+            rng = _rng("estadisticas", pid)
+            fila = {"fecha": fx["fixture"]["date"][:10], "local": eq[h]["nombre"], "visitante": eq[a]["nombre"],
+                    "gl": fx["goals"]["home"], "gv": fx["goals"]["away"],
+                    "goles_1t_l": min(fx["goals"]["home"], _poisson(rng, 0.6)),
+                    "goles_1t_v": min(fx["goals"]["away"], _poisson(rng, 0.5)),
+                    "rojas_l": 0, "rojas_v": 0}
+            for s, (media_l, media_v, col_l, col_v) in ESTADISTICAS.items():
+                genera_l, concede_l = eq[h]["estilo"][s]
+                genera_v, concede_v = eq[a]["estilo"][s]
+                fila[col_l] = _poisson(rng, media_l * genera_l * concede_v)
+                fila[col_v] = _poisson(rng, media_v * genera_v * concede_l)
+            fila.update(cierre_local=None, cierre_empate=None, cierre_visitante=None, cierre_mas25=None, cierre_menos25=None)
+            salida.append(fila)
+        return salida

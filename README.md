@@ -1,120 +1,130 @@
 # Laboratorio de Pronósticos
 
-Analiza partidos de fútbol con datos reales, filtra solo las apuestas con ventaja, las **simula** con un
-bankroll virtual y guarda todo en un historial para medir con datos si el sistema funciona antes de
-arriesgar dinero real.
+Pronostica partidos de fútbol **solo con estadística**: quién gana, doble oportunidad, goles, ambos
+marcan, córners, faltas, tarjetas amarillas, tiros y tiros a puerta. No usa cuotas ni dinero. Guarda
+cada pronóstico y cada ticket en un historial para medir con datos si la estadística predice de verdad.
 
-Funciona **sin servidor y sin tu computadora encendida**: GitHub Actions descarga los datos, analiza y
-apuesta cada hora, y la web se publica en GitHub Pages.
+Funciona **sin servidor y sin tu computadora encendida**: GitHub Actions descarga los datos y analiza
+cada hora, y la web se publica en GitHub Pages.
 
-> Ningún modelo garantiza ganancias. El bankroll es **virtual**: es un experimento para medir si existe una ventaja real.
+> Un partido tiene mucho de suerte. La pregunta que responde este laboratorio es si los equipos repiten
+> lo suficiente (córners, faltas, goles...) para acertar más que "lo habitual en esa liga".
 
 ## Cómo funciona
 
 ```
 GitHub Actions (cada hora, y cuando quieras desde la pestaña Actions)
- cargar      estado/*.jsonl → base de datos de trabajo (SQLite temporal)
- partidos    football-data.org: calendario y resultados de la temporada actual
- boletos     bloquea los que empezaron (cuota de cierre) y liquida los terminados
- cuotas      The Odds API: resultado y goles de varias casas (con cupo diario)
- análisis    modelo de Poisson + 5 capas de filtros, partidos de las próximas 24 horas
- apuestas    lo que pasa los filtros se apuesta solo (reglas de bankroll de siempre)
- exportar    web/data/*.json → GitHub Pages
- guardar     base de datos → estado/*.jsonl → commit del bot
+ cargar        estado/*.jsonl → base de datos de trabajo (SQLite temporal)
+ partidos      football-data.org: calendario y resultados de la temporada actual
+ estadísticas  football-data.co.uk: córners, faltas, tarjetas y tiros de cada partido jugado
+ resolver      pone "se cumplió / no se cumplió" a pronósticos y tickets
+ análisis      modelos de goles y de conteo + 5 capas de filtros, partidos de las próximas 24 horas
+ tickets       arma los tickets del día con los pronósticos más seguros
+ exportar      web/data/*.json → GitHub Pages
+ guardar       base de datos → estado/*.jsonl → commit del bot
 ```
 
 - **El historial vive en el repositorio** (`estado/`), una tabla por archivo de texto. Cada commit del bot
   muestra exactamente qué cambió, y cualquier versión anterior se puede recuperar desde git.
-- **Boletos automáticos.** Sustituyen al botón "Apostar". Se aplican las mismas reglas de dinero (Kelly,
-  tope diario, máximo de boletos, pausas y bloqueos). Si una regla lo impide, la web lo indica en la jugada.
-  Se desactivan con `"boletos_automaticos": false` en `config/bankroll.json`.
 - **Las respuestas de las APIs** no se suben (son de terceros): se guardan en la caché de GitHub Actions.
+- **Temporada 1.** Los boletos de la primera versión (con cuotas y bankroll virtual) se conservan, solo
+  para consulta, en la pantalla *Archivo*.
+
+## Cómo se mide si funciona
+
+Cada pronóstico se compara con **la frecuencia de la liga**: cuántas veces pasa lo mismo en esa liga esta
+temporada. Por ejemplo, si en la Premier el 55 % de los partidos tiene más de 9.5 córners y el modelo dice
+78 % para un partido concreto, ese pronóstico tiene un *lift* de +23 puntos.
+
+- **Acierto real frente a la liga**: si los pronósticos aciertan más que la frecuencia de la liga, la
+  estadística sabe algo más que "lo de siempre".
+- **Calibración**: lo que el modelo dice 70 % debería cumplirse más o menos 7 de cada 10 veces.
+- **Brier** (error de las probabilidades) y su mejora frente a usar siempre la frecuencia de la liga.
+- **Variantes en sombra** (`config/variantes.json`): otras configuraciones de filtros evaluadas sobre los
+  mismos pronósticos guardados, sin cambiar nada. Sirven para decidir ajustes con datos.
+- **Tickets por estrategia**: cuántos se aciertan frente a la probabilidad que anunciaban.
+
+Con menos de 200 pronósticos resueltos los números todavía dependen mucho de la suerte.
 
 ## Puesta en marcha en GitHub
 
 1. **Secretos** (Settings → Secrets and variables → Actions → *New repository secret*):
    - `FOOTBALL_DATA_KEY`: clave gratuita de https://www.football-data.org/client/register
-   - `ODDS_API_KEY`: clave gratuita de https://the-odds-api.com (opcional, pero sin ella no hay cuotas)
-2. **Variables** opcionales (misma pantalla, pestaña *Variables*): `ODDS_API_DIA_RENOVACION` (día del mes en
-   que se renuevan tus créditos, por defecto 1) y `ZONA_HORARIA_UTC` (por defecto −5, Perú).
+   - Las estadísticas de football-data.co.uk no necesitan clave.
+2. **Variable** opcional (misma pantalla, pestaña *Variables*): `ZONA_HORARIA_UTC` (por defecto −5, Perú).
 3. **Settings → Pages → Source: GitHub Actions.**
 4. **Actions → Actualizar laboratorio → Run workflow** para la primera ejecución.
 5. La web queda en `https://<usuario>.github.io/<repo>/`.
 
-> El repositorio debe ser **público** para tener Pages gratis: cualquiera puede ver el historial de boletos
-> virtuales y los filtros. Las claves nunca se ven (son secretos).
+> El repositorio debe ser **público** para tener Pages gratis: cualquiera puede ver el historial y los
+> filtros. Las claves nunca se ven (son secretos).
 >
 > GitHub desactiva los cron de repositorios sin actividad durante 60 días. Los commits del bot mantienen el
 > repositorio activo, pero si un día la web deja de actualizarse, revisa la pestaña Actions.
 
 ## Acciones manuales
 
-Lo que antes eran botones se hace desde **Actions → Actualizar laboratorio → Run workflow**, eligiendo la
-acción. La web muestra en cada pantalla qué acción y qué número usar.
+Se hacen desde **Actions → Actualizar laboratorio → Run workflow**, eligiendo la acción. La web muestra en
+cada pantalla qué acción y qué número usar.
 
 | Acción | id | valor | motivo |
 |---|---|---|---|
 | `ciclo` (actualizar ahora) | | | |
-| `cuota`: cuota de tu casa para una selección sin cuota | número de la selección | `1.95` | |
 | `marcador`: resultado que la API no trae | número del partido | `2-1` | |
-| `anular`: un boleto con error (sale de las estadísticas, sigue visible) | número del boleto | | por qué |
-| `temporada`: archiva la temporada y reinicia el bankroll | | nombre, p. ej. `Temporada 2` | |
+| `anular`: un ticket con error (sale de las estadísticas, sigue visible) | número del ticket | | por qué |
 
-Si la acción no se puede hacer (por ejemplo, el partido ya empezó), la ejecución termina en rojo con el
-motivo y el historial no cambia.
+Si la acción no se puede hacer, la ejecución termina en rojo con el motivo y el historial no cambia.
 
 ## Qué cubren las fuentes gratuitas
 
 | Dato | Fuente | Limitación |
 |---|---|---|
 | Partidos y resultados de LaLiga, Premier, Serie A, Bundesliga, Ligue 1, Champions, Primeira Liga y Eredivisie | football-data.org | 10 consultas por minuto |
-| Cuotas de resultado y goles | The Odds API | unos 500 créditos al mes (2 por consulta), repartidos solos: cupo diario según créditos y días que faltan |
-| Cuotas de empate no apuesta y ambos marcan | Ninguna | Aparecen en "Candidatas sin cuota": usa la acción `cuota` |
+| Córners, faltas, tarjetas y tiros | football-data.co.uk (CSV) | se publican 1 a 3 días después del partido; no hay de la Champions |
 | Alineaciones | Ninguna | Siempre figuran como pendientes |
 | Liga 1 de Perú | Ninguna con la temporada actual | Queda en pausa hasta tener otra fuente |
 
-Con API-Football de pago (que cubre también la Liga 1) pon el secreto `API_FOOTBALL_KEY` y la variable
-`FUENTE_PARTIDOS=api_football`.
+En la Champions solo se pronostican resultado, goles y ambos marcan. Los pronósticos de córners, faltas,
+etc. se resuelven cuando llegan las estadísticas; si no llegan en 10 días quedan "nulos" y no cuentan.
 
-## Reglas y filtros
+## Filtros (config/filtros.json)
 
-### Dinero (config/bankroll.json)
-Bankroll virtual de 1.000 $, stake con 1/4 de Kelly, máximo 2 % por simple y 1 % por doble, tope diario del
-5 %, máximo 3 boletos al día, pausa de 24 h tras 3 boletos perdidos seguidos, bloqueo con pérdida semanal
-del 15 % y stakes a la mitad si el bankroll cae un 20 % desde su máximo.
-
-### Filtros (config/filtros.json)
 | Capa | Qué revisa | Ajustes principales |
 |---|---|---|
-| 1 · Partido | Liga en rojo, datos suficientes, partido trampa (cuota del favorito que cae mucho) | `min_partidos_equipo`, `caida_cuota_trampa` |
-| 2 · Modelo | Probabilidad, rango de cuota, casas, ventaja, ventaja sospechosa, acuerdo con el mercado, estabilidad | `prob_min`, `ventaja_min`, `ventaja_max_valida`, `cuota_min`, `cuota_max`, `min_casas` |
-| 3 · Mercado | Goles esperados y frecuencias recientes (goles, ambos marcan), diferencia de goles esperados (resultado) | sección `capa3` |
-| 4 · Puntuación | 40 % probabilidad + 35 % ventaja + 25 % confianza (liga, datos, alineación) | `puntuacion_min` |
-| 5 · Cartera | Una selección por partido, dobles solo con combinables de partidos distintos | sección `combinables` |
+| 1 · Partido | Liga en rojo y datos suficientes de los dos equipos (goles y estadísticas) | `min_partidos_equipo`, `min_partidos_estadisticas` |
+| 2 · Modelo | Probabilidad mínima, no casi segura, y lift sobre la liga | `prob_min`, `prob_max`, `lift_min` |
+| 3 · Confirmación | Los últimos partidos de cada equipo cumplen el pronóstico (goles, ambos marcan, ganador, córners, faltas...) | sección `capa3` |
+| 4 · Puntuación | 45 % probabilidad + 35 % lift + 20 % confianza (liga, datos, alineación) | `puntuacion_min` |
+| 5 · Principales | Como mucho 2 por partido, de mercados distintos | `max_por_partido` |
 
-Cada cambio en `filtros.json` o `bankroll.json` crea una **versión nueva de filtros**, y cada boleto guarda
-la suya. Cambia los umbrales como mucho una vez por semana y anota el motivo en `docs/bitacora_pruebas.md`.
+El empate nunca se recomienda. Se guardan todos los pronósticos con probabilidad desde el 55 % (pasen o no),
+para poder evaluar las variantes en sombra y ver si un mercado descartado predice bien.
+
+### Tickets (config/tickets.json)
+
+Combinaciones sin dinero, una por estrategia y día, armadas antes de los partidos: *Seguro*, *Solo goles*,
+*Solo resultado*, *Córners y tiros*, *Faltas y tarjetas* y *Lo que nadie imagina* (las de más lift). Cada
+jugada debe tener al menos 80 % y el ticket al menos 65 % de probabilidad conjunta, con jugadas de partidos
+distintos y como mucho 4.
+
+Cada cambio en `filtros.json`, `tickets.json` o `variantes.json` crea una **versión nueva de filtros**, y
+cada pronóstico y ticket guarda la suya. Cambia los umbrales como mucho una vez al mes y anota el motivo en
+`docs/bitacora_pruebas.md`.
 
 ### Competiciones (config/competiciones.json)
 Para activar o desactivar una, cambia `"activa"` y haz commit: la siguiente actualización ya lo aplica.
+`"uk"` es el código del CSV de football-data.co.uk de esa liga (sin él no hay córners, faltas, etc.).
 
 ## Prueba con temporadas pasadas (backtest)
 
 ```bash
 uv run python scripts/backtest.py --descargar   # una sola vez: CSV de football-data.co.uk en datos/historicos
 uv run python scripts/backtest.py               # con los filtros actuales
-uv run python scripts/backtest.py --variantes   # compara configuraciones
+uv run python scripts/backtest.py --variantes   # compara las variantes de config/variantes.json
 ```
 
-Cada partido se analiza solo con los partidos anteriores, con el mismo modelo y los mismos filtros que la web.
-Resultado del 24/11/2026 (7 ligas, temporadas 2022-23 a 2025-26, filtros v1.0):
-
-| Escenario | Apuestas | Acierto | ROI | CLV | Bankroll |
-|---|---|---|---|---|---|
-| Mejor cuota entre varias casas | 377 | 62 % | +6,7 % | +0,4 % | +38 % |
-| Solo una casa (Bet365) | 332 | 59 % | +0,1 % | −1,8 % | −17,5 % |
-
-La ventaja depende de comparar cuotas entre varias casas. Apostando siempre en una sola casa, desaparece.
+Cada partido se analiza solo con los partidos anteriores de su temporada, con los mismos modelos y filtros
+que la web. Mide el acierto frente a la frecuencia de la liga, el Brier y la calibración por mercado.
 
 ## En tu computadora
 
@@ -138,23 +148,22 @@ backend/
   ejecutar.py        punto de entrada (ciclo y acciones manuales)
   persistencia.py    estado/*.jsonl ⇄ base de datos de trabajo
   exportar.py        web/data/*.json
-  fuentes/           football-data.org, API-Football, The Odds API y la fuente demo
-  motor/             modelo de goles, fuerzas, filtros, puntuación, stake, mercados
-  servicios/         recolector, análisis, boletos, automático, panel, métricas, consultas, ciclo
-config/              competiciones, filtros y bankroll
+  fuentes/           football-data.org, football-data.co.uk, API-Football y la fuente demo
+  motor/             modelo de goles, modelo de conteo, frecuencias de liga, filtros, puntuación, mercados
+  servicios/         recolector, estadísticas, análisis, tickets, resultados, métricas, panel, consultas, ciclo
+config/              competiciones, filtros, tickets y variantes en sombra
 estado/              historial permanente (lo escribe el bot)
 web/                 la web estática (index.html, app.js, estilos.css)
-scripts/             backtest y verificación de cobertura de las APIs
+scripts/             backtest y verificación de cobertura
 tests/               motor, backtest, persistencia y un ciclo completo en modo demo
 docs/                bitácora de pruebas
 ```
 
 ## Pendiente
 
+- Fase 2: corrección automática de la calibración por mercado cuando haya muestra suficiente.
 - Efecto de las bajas de jugadores y rotaciones.
-- Ajuste por altura y viajes en Liga 1 y Libertadores.
-- Ranking tipo Elo para torneos de selecciones (tienen pocos partidos).
-- Córners, tarjetas y hándicap asiático.
+- Estadísticas para la Champions y la Liga 1 (no hay fuente gratuita).
 - Semáforo de confianza por liga calculado automáticamente con el historial.
 
 ## Licencia

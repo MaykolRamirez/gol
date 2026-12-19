@@ -1,8 +1,8 @@
 """Cliente de football-data.org (plan gratuito).
 
 Da la temporada actual (calendario y resultados) de las grandes ligas europeas,
-la Champions y algunos torneos de selecciones. No da cuotas ni alineaciones:
-las cuotas llegan de The Odds API o las escribes tú.
+la Champions y algunos torneos de selecciones. No da alineaciones ni estadísticas
+(córners, faltas...): esas llegan de football-data.co.uk.
 Devuelve los datos con la misma forma que API-Football para que el resto de la web no cambie.
 """
 import time
@@ -96,9 +96,6 @@ class FootballData:
             datos = self._get("/matches", {"ids": ",".join(map(str, ids[i : i + 20]))}, ttl_minutos=15)
             salida.extend(p for p in (self._convertir(m, None) for m in datos.get("matches", [])) if p)
         return salida
-
-    def cuotas(self, liga: int, temporada: int, fecha: str) -> list[dict]:
-        return []  # football-data.org no da cuotas
 
     def alineacion(self, partido_id: int) -> bool:
         return False  # no disponible en el plan gratuito

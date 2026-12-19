@@ -1,22 +1,21 @@
-"""Descarga partidos, resultados, cuotas y alineaciones, y los guarda en la base de datos."""
+"""Descarga partidos, resultados y alineaciones, y los guarda en la base de datos.
+
+Las estadísticas de cada partido (córners, faltas...) se descargan aparte: ver estadisticas.py.
+"""
 import re
 import unicodedata
 from datetime import date, timedelta
 from difflib import SequenceMatcher
 
 from .. import config, reloj
-from ..db import fila, filas, leer_estado, tx
+from ..db import fila, filas, tx
 from ..fuentes.api_football import ApiFootball
 from ..fuentes.base import ErrorFuente
 from ..fuentes.demo import FuenteDemo
 from ..fuentes.football_data import FootballData
-from ..fuentes.odds_api import OddsApi
 from ..motor import mercados
 
 ESTADOS_CERRADOS = tuple(mercados.FINALES | mercados.ANULADOS)
-# Menos que la hora entre ejecuciones de GitHub Actions: un partido con boleto se vuelve a consultar
-# en cada ejecución de sus últimas 3 horas (unas 3 consultas, 6 créditos, por competición y día).
-TTL_BOLETO_MINUTOS = 45
 
 
 def fuente():
@@ -24,10 +23,10 @@ def fuente():
         return FuenteDemo()
     if config.FUENTE_PARTIDOS == "football_data":
         if not config.FOOTBALL_DATA_KEY:
-            raise ErrorFuente("falta FOOTBALL_DATA_KEY en el archivo .env (o usa MODO=demo)")
+            raise ErrorFuente("falta el secreto FOOTBALL_DATA_KEY (en local, en el archivo .env; o usa MODO=demo)")
         return FootballData(config.FOOTBALL_DATA_KEY)
     if not config.API_FOOTBALL_KEY:
-        raise ErrorFuente("falta API_FOOTBALL_KEY en el archivo .env (o usa MODO=demo)")
+        raise ErrorFuente("falta el secreto API_FOOTBALL_KEY (en local, en el archivo .env; o usa MODO=demo)")
     return ApiFootball(config.API_FOOTBALL_KEY, config.API_FOOTBALL_LIMITE_DIARIO, config.API_FOOTBALL_RESERVA)
 
 
@@ -41,14 +40,14 @@ def sincronizar_competiciones() -> None:
     with tx() as c:
         for comp in config.competiciones():
             c.execute(
-                """INSERT INTO competiciones(id, nombre, pais, tipo, grupo, confianza, calendario, activa, odds_api)
+                """INSERT INTO competiciones(id, nombre, pais, tipo, grupo, confianza, calendario, activa, uk)
                    VALUES(?, ?, ?, ?, ?, ?, ?, ?, ?)
                    ON CONFLICT(id) DO UPDATE SET nombre=excluded.nombre, pais=excluded.pais, tipo=excluded.tipo,
                      grupo=excluded.grupo, calendario=excluded.calendario, activa=excluded.activa,
-                     odds_api=excluded.odds_api""",
+                     uk=excluded.uk""",
                 (comp["id"], comp["nombre"], comp.get("pais"), comp.get("tipo", "abierta"), comp.get("grupo"),
                  comp.get("confianza_inicial", "amarilla"), comp.get("calendario", "europeo"),
-                 1 if comp.get("activa") else 0, comp.get("odds_api")),
+                 1 if comp.get("activa") else 0, comp.get("uk")),
             )
         ids = [comp["id"] for comp in config.competiciones()]
         c.execute(f"UPDATE competiciones SET activa=0 WHERE id NOT IN ({','.join('?' * len(ids))})", ids)
@@ -104,15 +103,14 @@ def cargar_partidos(f) -> list[str]:
 
 
 def actualizar_resultados(f) -> None:
-    """Pide el resultado de los partidos ya jugados que tienen boletos o selecciones pendientes."""
+    """Pide el resultado de los partidos ya jugados que tienen pronósticos o tickets pendientes."""
     limite = reloj.iso(reloj.ahora() - timedelta(minutes=110))
     marcas = ",".join("?" * len(ESTADOS_CERRADOS))
     with tx() as c:
         ids = [r["id"] for r in filas(c, f"""
             SELECT id FROM partidos WHERE fecha_utc<=? AND estado NOT IN ({marcas}) AND (
-              id IN (SELECT partido_id FROM boleto_items WHERE resultado IS NULL) OR
-              id IN (SELECT partido_id FROM selecciones WHERE resultado IS NULL
-                     AND estado IN ('pasa','casi','sospechosa','sin_cuota','descartada')))""",
+              id IN (SELECT partido_id FROM ticket_items WHERE resultado IS NULL) OR
+              id IN (SELECT partido_id FROM pronosticos WHERE resultado IS NULL AND estado IN ('pasa','casi','no')))""",
             (limite, *ESTADOS_CERRADOS))]
     if not ids:
         return
@@ -122,88 +120,6 @@ def actualizar_resultados(f) -> None:
             existente = fila(c, "SELECT competicion_id, temporada FROM partidos WHERE id=?", (fx["fixture"]["id"],))
             if existente:
                 _guardar_partido(c, fx, existente["competicion_id"], existente["temporada"])
-
-
-def _guardar_cuota(c, partido_id: int, clave: tuple, cuota: float, casa: str, fuente: str) -> None:
-    mercado, seleccion, linea = clave
-    ultima = fila(c, "SELECT cuota FROM cuotas WHERE partido_id=? AND mercado=? AND seleccion=? AND linea=? AND casa=? "
-                     "ORDER BY id DESC LIMIT 1", (partido_id, mercado, seleccion, linea, casa))
-    if ultima and abs(ultima["cuota"] - cuota) < 1e-9:
-        return
-    c.execute("INSERT INTO cuotas(partido_id, mercado, seleccion, linea, cuota, casa, fuente, tomada_en) VALUES(?,?,?,?,?,?,?,?)",
-              (partido_id, mercado, seleccion, linea, cuota, casa, fuente, reloj.iso()))
-
-
-def guardar_cuota_manual(c, partido_id: int, clave: tuple, cuota: float) -> None:
-    mercado, seleccion, linea = clave
-    c.execute("INSERT INTO cuotas(partido_id, mercado, seleccion, linea, cuota, casa, fuente, tomada_en) VALUES(?,?,?,?,?,?,?,?)",
-              (partido_id, mercado, seleccion, linea, cuota, "Manual", "manual", reloj.iso()))
-
-
-def _proximos(c, horas: int = 24) -> list[dict]:
-    ahora = reloj.ahora()
-    return filas(c, """SELECT p.* FROM partidos p JOIN competiciones co ON co.id=p.competicion_id
-                       WHERE co.activa=1 AND p.estado='NS' AND p.fecha_utc>? AND p.fecha_utc<=?""",
-                 (reloj.iso(ahora), reloj.iso(ahora + timedelta(hours=horas))))
-
-
-def _con_boleto_abierto(c) -> set[int]:
-    """Partidos de boletos que todavía no empezaron: necesitan cuotas recientes para la cuota de cierre (CLV)."""
-    return {r["partido_id"] for r in filas(c, """
-        SELECT DISTINCT bi.partido_id FROM boleto_items bi JOIN boletos b ON b.id=bi.boleto_id
-        WHERE b.estado='abierto' AND bi.cierre_calculado=0""")}
-
-
-def guardar_cuotas(f) -> list[str]:
-    """Una consulta por competición y fecha trae las cuotas de todos sus partidos.
-
-    Para ahorrar consultas, un grupo solo se pide si:
-    - todavía no tiene ninguna cuota (primera lectura del día), o
-    - tiene una candidata (pasa, casi pasa, sospechosa o sin cuota) o un boleto abierto que empieza en menos de 3 horas.
-    """
-    avisos = []
-    ahora = reloj.ahora()
-    pronto = reloj.iso(ahora + timedelta(hours=3))
-    with tx() as c:
-        proximos = _proximos(c)
-        con_cuota = {r["partido_id"] for r in filas(c, """
-            SELECT DISTINCT partido_id FROM cuotas WHERE fuente='api_football'
-              AND partido_id IN (SELECT id FROM partidos WHERE estado='NS' AND fecha_utc>?)""", (reloj.iso(ahora),))}
-        candidatos = {r["partido_id"] for r in filas(c, """
-            SELECT DISTINCT partido_id FROM selecciones WHERE estado IN ('pasa','casi','sospechosa','sin_cuota')""")}
-        candidatos |= _con_boleto_abierto(c)
-    ids = {p["id"] for p in proximos}
-    grupos = {}
-    for p in proximos:
-        grupos.setdefault((p["competicion_id"], p["temporada"], p["fecha_utc"][:10]), []).append(p)
-    pendientes = []
-    for clave, partidos in grupos.items():
-        primera_vez = all(p["id"] not in con_cuota for p in partidos)
-        candidata_cerca = any(p["id"] in candidatos and p["fecha_utc"] <= pronto for p in partidos)
-        if primera_vez or candidata_cerca:
-            pendientes.append(clave)
-    for comp_id, temporada, fecha in sorted(pendientes):
-        try:
-            datos = f.cuotas(comp_id, temporada, fecha)
-        except ErrorFuente as e:
-            avisos.append(f"cuotas de la competición {comp_id}: {e}")
-            continue
-        with tx() as c:
-            for item in datos:
-                pid = item["fixture"]["id"]
-                if pid not in ids:
-                    continue
-                for casa in item.get("bookmakers", []):
-                    for apuesta in casa.get("bets", []):
-                        for valor in apuesta.get("values", []):
-                            clave = mercados.desde_api_football(apuesta.get("name", ""), str(valor.get("value")))
-                            if clave:
-                                try:
-                                    cuota = float(valor["odd"])
-                                except (TypeError, ValueError):
-                                    continue
-                                _guardar_cuota(c, pid, clave, cuota, casa.get("name", "?"), "api_football")
-    return avisos
 
 
 def _normalizar(nombre: str) -> str:
@@ -224,103 +140,15 @@ def _parecido(a: str, b: str) -> float:
     return SequenceMatcher(None, na, nb).ratio()
 
 
-def guardar_cuotas_odds_api() -> list[str]:
-    """Cuotas de The Odds API (resultado y goles), emparejando partidos por nombre y hora.
-
-    Para que los créditos alcancen el mes, una competición solo se consulta si:
-    - sus próximos partidos todavía no tienen cuotas de esta fuente, o
-    - tiene una candidata que empieza en menos de 3 horas, o
-    - tiene un boleto abierto que empieza en menos de 3 horas. Estas van primero (por si el cupo
-      del día se acaba) y se piden en cada ejecución, para que la cuota de cierre sea de verdad
-      la de cerca del inicio y el CLV se pueda medir.
-    """
-    if not config.ODDS_API_KEY or config.MODO == "demo":
-        return []
-    api = OddsApi(config.ODDS_API_KEY, config.ODDS_API_LIMITE_DIARIO)
-    avisos = []
-    with tx() as c:
-        sabe_restantes = leer_estado(c, "odds_api_restantes") is not None
-    if not sabe_restantes:
-        try:
-            api.deportes()  # no gasta créditos y nos dice cuántos quedan
-        except ErrorFuente as e:
-            avisos.append(f"The Odds API: {e}")
-    ahora = reloj.ahora()
-    pronto = reloj.iso(ahora + timedelta(hours=3))
-    with tx() as c:
-        proximos = _proximos(c)
-        comps = {r["id"]: r for r in _activas(c) if r["odds_api"]}
-        con_cuota = {r["partido_id"] for r in filas(c, """
-            SELECT DISTINCT partido_id FROM cuotas WHERE fuente='odds_api'
-              AND partido_id IN (SELECT id FROM partidos WHERE estado='NS' AND fecha_utc>?)""", (reloj.iso(ahora),))}
-        en_juego = {r["partido_id"] for r in filas(c, """
-            SELECT DISTINCT partido_id FROM selecciones WHERE estado IN ('pasa','casi','sospechosa','sin_cuota')""")}
-        apostados = _con_boleto_abierto(c)
-
-    def boleto_cerca(comp_id: int) -> bool:
-        return any(p["competicion_id"] == comp_id and p["id"] in apostados and p["fecha_utc"] <= pronto for p in proximos)
-
-    for comp_id, comp in sorted(comps.items(), key=lambda kv: not boleto_cerca(kv[0])):
-        candidatos = [p for p in proximos if p["competicion_id"] == comp_id]
-        if not candidatos:
-            continue
-        primera_vez = all(p["id"] not in con_cuota for p in candidatos)
-        apostado = boleto_cerca(comp_id)
-        candidata_cerca = apostado or any(p["id"] in en_juego and p["fecha_utc"] <= pronto for p in candidatos)
-        if not (primera_vez or candidata_cerca):
-            continue
-        if apostado:
-            ttl = TTL_BOLETO_MINUTOS
-        else:
-            ttl = 720 if primera_vez and not candidata_cerca else 90
-        try:
-            eventos = api.cuotas(comp["odds_api"], ttl_minutos=ttl)
-        except ErrorFuente as e:
-            avisos.append(f"{comp['nombre']} (The Odds API): {e}")
-            continue
-        with tx() as c:
-            guardar_eventos_odds_api(c, eventos, candidatos)
-    return avisos
-
-
-def guardar_eventos_odds_api(c, eventos: list[dict], candidatos: list[dict]) -> int:
-    """Empareja cada evento de The Odds API con un partido (nombres y hora) y guarda sus cuotas."""
-    emparejados = 0
-    for ev in eventos:
-        inicio = reloj.leer(ev["commence_time"])
-        mejor, puntaje = None, 0.0
-        for p in candidatos:
-            if abs((reloj.leer(p["fecha_utc"]) - inicio).total_seconds()) > 3 * 3600:
-                continue
-            s = min(_parecido(p["local"], ev.get("home_team", "")), _parecido(p["visitante"], ev.get("away_team", "")))
-            if s > puntaje:
-                mejor, puntaje = p, s
-        if not mejor or puntaje < 0.6:
-            continue
-        emparejados += 1
-        for casa in ev.get("bookmakers", []):
-            for mk in casa.get("markets", []):
-                for o in mk.get("outcomes", []):
-                    clave = None
-                    if mk["key"] == "h2h":
-                        lado = {ev["home_team"]: "local", ev["away_team"]: "visitante", "Draw": "empate"}.get(o["name"])
-                        clave = ("1X2", lado, 0.0) if lado else None
-                    elif mk["key"] == "totals" and o.get("point") in (1.5, 2.5, 3.5):
-                        clave = ("GOLES", "mas" if o["name"] == "Over" else "menos", float(o["point"]))
-                    if clave:
-                        _guardar_cuota(c, mejor["id"], clave, float(o["price"]), casa.get("title", "?"), "odds_api")
-    return emparejados
-
-
 def actualizar_alineaciones(f) -> None:
-    """Solo se consulta la alineación de los partidos con candidatas, en la hora previa al inicio."""
+    """Solo se consulta la alineación de los partidos con pronósticos que pasan, en la hora previa al inicio."""
     minutos = config.filtros()["capa4"]["minutos_alineacion"]
     ahora = reloj.ahora()
     with tx() as c:
         ids = [r["id"] for r in filas(c, """
-            SELECT DISTINCT p.id FROM partidos p JOIN selecciones s ON s.partido_id=p.id
+            SELECT DISTINCT p.id FROM partidos p JOIN pronosticos x ON x.partido_id=p.id
             WHERE p.estado='NS' AND p.alineacion_confirmada=0 AND p.fecha_utc>? AND p.fecha_utc<=?
-              AND s.estado IN ('pasa','casi')""",
+              AND x.estado IN ('pasa','casi')""",
             (reloj.iso(ahora), reloj.iso(ahora + timedelta(minutes=minutos))))]
     for pid in ids:
         try:
