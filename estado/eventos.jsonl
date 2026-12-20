@@ -42,3 +42,7 @@
 {"id":42,"fecha":"2026-12-20T06:14:51Z","tipo":"ticket_creado","detalle":"Ticket #9 (Córners y tiros): 2 jugadas, probabilidad 68%"}
 {"id":43,"fecha":"2026-12-20T06:14:51Z","tipo":"ticket_creado","detalle":"Ticket #10 (Faltas y tarjetas): 2 jugadas, probabilidad 75%"}
 {"id":44,"fecha":"2026-12-20T06:14:51Z","tipo":"ticket_creado","detalle":"Ticket #11 (Lo que nadie imagina): 1 jugada, probabilidad 76%"}
+{"id":45,"fecha":"2026-12-20T21:31:35Z","tipo":"ticket_resuelto","detalle":"Ticket #2 (goles) acertado: SC Cambuur-Leeuwarden 1-2 FC Groningen, CF Estrela da Amadora 1-1 CS Marítimo"}
+{"id":46,"fecha":"2026-12-20T21:31:35Z","tipo":"ticket_resuelto","detalle":"Ticket #3 (resultado) acertado: Arsenal FC 3-2 Manchester United FC, Brighton & Hove Albion FC 4-0 Ipswich Town FC"}
+{"id":47,"fecha":"2026-12-20T21:31:35Z","tipo":"ticket_resuelto","detalle":"Ticket #8 (resultado) acertado: PSV 1-0 PEC Zwolle"}
+{"id":48,"fecha":"2026-12-20T21:31:36Z","tipo":"ticket_creado","detalle":"Ticket #12 (Solo goles): 2 jugadas, probabilidad 77%"}
