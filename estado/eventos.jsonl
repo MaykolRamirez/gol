@@ -52,3 +52,8 @@
 {"id":52,"fecha":"2026-12-21T07:16:01Z","tipo":"ticket_creado","detalle":"Ticket #15 (Córners y tiros): 1 jugada, probabilidad 84%"}
 {"id":53,"fecha":"2026-12-21T07:16:01Z","tipo":"ticket_creado","detalle":"Ticket #16 (Faltas y tarjetas): 2 jugadas, probabilidad 69%"}
 {"id":54,"fecha":"2026-12-21T07:16:01Z","tipo":"ticket_creado","detalle":"Ticket #17 (Lo que nadie imagina): 1 jugada, probabilidad 72%"}
+{"id":55,"fecha":"2026-12-21T23:34:10Z","tipo":"ticket_resuelto","detalle":"Ticket #12 (goles) acertado: Chelsea FC 0-2 Aston Villa FC, Rio Ave FC 2-5 Sport Lisboa e Benfica"}
+{"id":56,"fecha":"2026-12-21T23:34:10Z","tipo":"ticket_resuelto","detalle":"Ticket #13 (seguro) acertado: Chelsea FC 0-2 Aston Villa FC, Rio Ave FC 2-5 Sport Lisboa e Benfica"}
+{"id":57,"fecha":"2026-12-21T23:34:10Z","tipo":"ticket_resuelto","detalle":"Ticket #14 (resultado) acertado: Rio Ave FC 2-5 Sport Lisboa e Benfica"}
+{"id":58,"fecha":"2026-12-21T23:34:10Z","tipo":"ticket_resuelto","detalle":"Ticket #17 (sorpresa) acertado: Rio Ave FC 2-5 Sport Lisboa e Benfica"}
+{"id":59,"fecha":"2026-12-21T23:34:10Z","tipo":"ticket_creado","detalle":"Ticket #18 (Solo goles): 1 jugada, probabilidad 83%"}
