@@ -35,3 +35,4 @@
 {"id":35,"ticket_id":17,"pronostico_id":743,"partido_id":567383,"mercado":"1X2","seleccion":"visitante","linea":0.0,"prob":0.722,"base":0.3615,"resultado":"gana"}
 {"id":36,"ticket_id":18,"pronostico_id":889,"partido_id":567385,"mercado":"GOLES","seleccion":"mas","linea":1.5,"prob":0.8261,"base":0.75,"resultado":"gana"}
 {"id":37,"ticket_id":19,"pronostico_id":887,"partido_id":567385,"mercado":"DC","seleccion":"1X","linea":0.0,"prob":0.8303,"base":0.6288,"resultado":"gana"}
+{"id":38,"ticket_id":20,"pronostico_id":1029,"partido_id":560711,"mercado":"DC","seleccion":"X2","linea":0.0,"prob":0.7575,"base":0.5687,"resultado":null}
