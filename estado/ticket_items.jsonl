@@ -37,3 +37,4 @@
 {"id":37,"ticket_id":19,"pronostico_id":887,"partido_id":567385,"mercado":"DC","seleccion":"1X","linea":0.0,"prob":0.8303,"base":0.6288,"resultado":"gana"}
 {"id":38,"ticket_id":20,"pronostico_id":1029,"partido_id":560711,"mercado":"DC","seleccion":"X2","linea":0.0,"prob":0.7575,"base":0.5687,"resultado":null}
 {"id":39,"ticket_id":21,"pronostico_id":1268,"partido_id":560707,"mercado":"TARJETAS","seleccion":"mas","linea":2.5,"prob":0.859,"base":0.7937,"resultado":null}
+{"id":40,"ticket_id":22,"pronostico_id":1268,"partido_id":560707,"mercado":"TARJETAS","seleccion":"mas","linea":2.5,"prob":0.8589,"base":0.7937,"resultado":null}
