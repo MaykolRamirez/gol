@@ -41,3 +41,4 @@
 {"id":41,"ticket_id":23,"pronostico_id":1384,"partido_id":567395,"mercado":"TARJETAS","seleccion":"mas","linea":2.5,"prob":0.8934,"base":0.8358,"resultado":null}
 {"id":42,"ticket_id":23,"pronostico_id":1341,"partido_id":560706,"mercado":"GOLES","seleccion":"mas","linea":1.5,"prob":0.8711,"base":0.8075,"resultado":null}
 {"id":43,"ticket_id":24,"pronostico_id":1341,"partido_id":560706,"mercado":"GOLES","seleccion":"mas","linea":1.5,"prob":0.8711,"base":0.8075,"resultado":null}
+{"id":44,"ticket_id":25,"pronostico_id":1384,"partido_id":567395,"mercado":"TARJETAS","seleccion":"mas","linea":2.5,"prob":0.8933,"base":0.8358,"resultado":null}
