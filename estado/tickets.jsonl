@@ -25,3 +25,4 @@
 {"id":25,"estrategia":"disciplina","dia":"2026-12-27","prob":0.8933,"estado":"abierto","version_filtros":5,"creado_en":"2026-12-27T07:08:20Z","resuelto_en":null,"anulado_motivo":null}
 {"id":26,"estrategia":"seguro","dia":"2026-12-27","prob":0.8585,"estado":"abierto","version_filtros":5,"creado_en":"2026-12-27T19:42:43Z","resuelto_en":null,"anulado_motivo":null}
 {"id":27,"estrategia":"sorpresa","dia":"2026-12-27","prob":0.7925,"estado":"abierto","version_filtros":5,"creado_en":"2026-12-27T23:47:45Z","resuelto_en":null,"anulado_motivo":null}
+{"id":28,"estrategia":"disciplina","dia":"2026-12-28","prob":0.8584,"estado":"abierto","version_filtros":5,"creado_en":"2026-12-28T06:16:28Z","resuelto_en":null,"anulado_motivo":null}
