@@ -90,3 +90,6 @@
 {"id":90,"fecha":"2026-12-29T01:05:51Z","tipo":"ticket_creado","detalle":"Ticket #29 (Seguro): 1 jugada, probabilidad 82%"}
 {"id":91,"fecha":"2026-12-29T01:05:51Z","tipo":"ticket_creado","detalle":"Ticket #30 (Lo que nadie imagina): 1 jugada, probabilidad 76%"}
 {"id":92,"fecha":"2026-12-29T08:18:16Z","tipo":"ticket_creado","detalle":"Ticket #31 (Faltas y tarjetas): 1 jugada, probabilidad 82%"}
+{"id":93,"fecha":"2026-12-29T22:43:04Z","tipo":"ticket_resuelto","detalle":"Ticket #30 (sorpresa) acertado: Casa Pia AC 2-2 FC Famalicão"}
+{"id":94,"fecha":"2026-12-29T22:43:04Z","tipo":"ticket_creado","detalle":"Ticket #32 (Seguro): 2 jugadas, probabilidad 70%"}
+{"id":95,"fecha":"2026-12-29T22:43:04Z","tipo":"ticket_creado","detalle":"Ticket #33 (Lo que nadie imagina): 2 jugadas, probabilidad 58%"}
