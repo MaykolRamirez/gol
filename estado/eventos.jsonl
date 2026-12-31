@@ -95,3 +95,7 @@
 {"id":95,"fecha":"2026-12-29T22:43:04Z","tipo":"ticket_creado","detalle":"Ticket #33 (Lo que nadie imagina): 2 jugadas, probabilidad 58%"}
 {"id":96,"fecha":"2026-12-30T11:50:31Z","tipo":"ticket_creado","detalle":"Ticket #34 (Faltas y tarjetas): 2 jugadas, probabilidad 70%"}
 {"id":97,"fecha":"2026-12-31T01:01:20Z","tipo":"ticket_resuelto","detalle":"Ticket #33 (sorpresa) acertado: Coventry City FC 1-3 Brentford FC, Fulham FC 1-2 Arsenal FC"}
+{"id":98,"fecha":"2026-12-31T16:23:26Z","tipo":"ticket_resuelto","detalle":"Ticket #29 (seguro) fallado: Tottenham Hotspur FC 1-1 Brighton & Hove Albion FC"}
+{"id":99,"fecha":"2026-12-31T16:23:26Z","tipo":"ticket_resuelto","detalle":"Ticket #31 (disciplina) fallado: Tottenham Hotspur FC 1-1 Brighton & Hove Albion FC"}
+{"id":100,"fecha":"2026-12-31T16:23:26Z","tipo":"ticket_resuelto","detalle":"Ticket #32 (seguro) acertado: Aston Villa FC 2-5 Liverpool FC, Coventry City FC 1-3 Brentford FC"}
+{"id":101,"fecha":"2026-12-31T16:23:26Z","tipo":"ticket_resuelto","detalle":"Ticket #34 (disciplina) acertado: Aston Villa FC 2-5 Liverpool FC, Coventry City FC 1-3 Brentford FC"}

@@ -26,9 +26,9 @@
 {"id":26,"estrategia":"seguro","dia":"2026-12-27","prob":0.8585,"estado":"acertado","version_filtros":5,"creado_en":"2026-12-27T19:42:43Z","resuelto_en":"2026-12-29T01:05:51Z","anulado_motivo":null}
 {"id":27,"estrategia":"sorpresa","dia":"2026-12-27","prob":0.7925,"estado":"acertado","version_filtros":5,"creado_en":"2026-12-27T23:47:45Z","resuelto_en":"2026-12-29T01:05:51Z","anulado_motivo":null}
 {"id":28,"estrategia":"disciplina","dia":"2026-12-28","prob":0.8584,"estado":"acertado","version_filtros":5,"creado_en":"2026-12-28T06:16:28Z","resuelto_en":"2026-12-29T01:05:51Z","anulado_motivo":null}
-{"id":29,"estrategia":"seguro","dia":"2026-12-28","prob":0.8151,"estado":"abierto","version_filtros":5,"creado_en":"2026-12-29T01:05:51Z","resuelto_en":null,"anulado_motivo":null}
+{"id":29,"estrategia":"seguro","dia":"2026-12-28","prob":0.8151,"estado":"fallado","version_filtros":5,"creado_en":"2026-12-29T01:05:51Z","resuelto_en":"2026-12-31T16:23:26Z","anulado_motivo":null}
 {"id":30,"estrategia":"sorpresa","dia":"2026-12-28","prob":0.7649,"estado":"acertado","version_filtros":5,"creado_en":"2026-12-29T01:05:51Z","resuelto_en":"2026-12-29T22:43:04Z","anulado_motivo":null}
-{"id":31,"estrategia":"disciplina","dia":"2026-12-29","prob":0.815,"estado":"abierto","version_filtros":5,"creado_en":"2026-12-29T08:18:16Z","resuelto_en":null,"anulado_motivo":null}
-{"id":32,"estrategia":"seguro","dia":"2026-12-29","prob":0.7027,"estado":"abierto","version_filtros":5,"creado_en":"2026-12-29T22:43:04Z","resuelto_en":null,"anulado_motivo":null}
+{"id":31,"estrategia":"disciplina","dia":"2026-12-29","prob":0.815,"estado":"fallado","version_filtros":5,"creado_en":"2026-12-29T08:18:16Z","resuelto_en":"2026-12-31T16:23:26Z","anulado_motivo":null}
+{"id":32,"estrategia":"seguro","dia":"2026-12-29","prob":0.7027,"estado":"acertado","version_filtros":5,"creado_en":"2026-12-29T22:43:04Z","resuelto_en":"2026-12-31T16:23:26Z","anulado_motivo":null}
 {"id":33,"estrategia":"sorpresa","dia":"2026-12-29","prob":0.5845,"estado":"acertado","version_filtros":5,"creado_en":"2026-12-29T22:43:04Z","resuelto_en":"2026-12-31T01:01:20Z","anulado_motivo":null}
-{"id":34,"estrategia":"disciplina","dia":"2026-12-30","prob":0.7025,"estado":"abierto","version_filtros":5,"creado_en":"2026-12-30T11:50:31Z","resuelto_en":null,"anulado_motivo":null}
+{"id":34,"estrategia":"disciplina","dia":"2026-12-30","prob":0.7025,"estado":"acertado","version_filtros":5,"creado_en":"2026-12-30T11:50:31Z","resuelto_en":"2026-12-31T16:23:26Z","anulado_motivo":null}
