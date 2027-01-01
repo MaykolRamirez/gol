@@ -33,3 +33,9 @@
 {"id":33,"estrategia":"sorpresa","dia":"2026-12-29","prob":0.5845,"estado":"acertado","version_filtros":5,"creado_en":"2026-12-29T22:43:04Z","resuelto_en":"2026-12-31T01:01:20Z","anulado_motivo":null}
 {"id":34,"estrategia":"disciplina","dia":"2026-12-30","prob":0.7025,"estado":"acertado","version_filtros":5,"creado_en":"2026-12-30T11:50:31Z","resuelto_en":"2026-12-31T16:23:26Z","anulado_motivo":null}
 {"id":35,"estrategia":"seguro","dia":"2026-12-31","prob":0.8588,"estado":"abierto","version_filtros":5,"creado_en":"2026-12-31T22:39:06Z","resuelto_en":null,"anulado_motivo":null}
+{"id":36,"estrategia":"seguro","dia":"2027-01-01","prob":0.7169,"estado":"abierto","version_filtros":5,"creado_en":"2027-01-01T12:45:09Z","resuelto_en":null,"anulado_motivo":null}
+{"id":37,"estrategia":"goles","dia":"2027-01-01","prob":0.8095,"estado":"abierto","version_filtros":5,"creado_en":"2027-01-01T12:45:09Z","resuelto_en":null,"anulado_motivo":null}
+{"id":38,"estrategia":"resultado","dia":"2027-01-01","prob":0.7604,"estado":"abierto","version_filtros":5,"creado_en":"2027-01-01T12:45:09Z","resuelto_en":null,"anulado_motivo":null}
+{"id":39,"estrategia":"estadisticas","dia":"2027-01-01","prob":0.8481,"estado":"abierto","version_filtros":5,"creado_en":"2027-01-01T12:45:09Z","resuelto_en":null,"anulado_motivo":null}
+{"id":40,"estrategia":"disciplina","dia":"2027-01-01","prob":0.8053,"estado":"abierto","version_filtros":5,"creado_en":"2027-01-01T12:45:09Z","resuelto_en":null,"anulado_motivo":null}
+{"id":41,"estrategia":"sorpresa","dia":"2027-01-01","prob":0.6242,"estado":"abierto","version_filtros":5,"creado_en":"2027-01-01T12:45:09Z","resuelto_en":null,"anulado_motivo":null}

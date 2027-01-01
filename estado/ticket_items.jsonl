@@ -55,3 +55,12 @@
 {"id":55,"ticket_id":34,"pronostico_id":1970,"partido_id":560714,"mercado":"TARJETAS","seleccion":"mas","linea":2.5,"prob":0.87,"base":0.7941,"resultado":"gana"}
 {"id":56,"ticket_id":34,"pronostico_id":1854,"partido_id":560713,"mercado":"TARJETAS","seleccion":"menos","linea":5.5,"prob":0.8075,"base":0.7353,"resultado":"gana"}
 {"id":57,"ticket_id":35,"pronostico_id":2044,"partido_id":560724,"mercado":"DC","seleccion":"1X","linea":0.0,"prob":0.8588,"base":0.7,"resultado":null}
+{"id":58,"ticket_id":36,"pronostico_id":2134,"partido_id":560730,"mercado":"DC","seleccion":"1X","linea":0.0,"prob":0.8856,"base":0.7,"resultado":null}
+{"id":59,"ticket_id":36,"pronostico_id":2107,"partido_id":558473,"mercado":"GOLES","seleccion":"menos","linea":3.5,"prob":0.8095,"base":0.6687,"resultado":null}
+{"id":60,"ticket_id":37,"pronostico_id":2107,"partido_id":558473,"mercado":"GOLES","seleccion":"menos","linea":3.5,"prob":0.8095,"base":0.6687,"resultado":null}
+{"id":61,"ticket_id":38,"pronostico_id":2134,"partido_id":560730,"mercado":"DC","seleccion":"1X","linea":0.0,"prob":0.8856,"base":0.7,"resultado":null}
+{"id":62,"ticket_id":38,"pronostico_id":2044,"partido_id":560724,"mercado":"DC","seleccion":"1X","linea":0.0,"prob":0.8586,"base":0.7,"resultado":null}
+{"id":63,"ticket_id":39,"pronostico_id":2157,"partido_id":560730,"mercado":"TIROS_PUERTA","seleccion":"mas","linea":6.5,"prob":0.8481,"base":0.7889,"resultado":null}
+{"id":64,"ticket_id":40,"pronostico_id":2147,"partido_id":560730,"mercado":"FALTAS","seleccion":"menos","linea":26.5,"prob":0.8053,"base":0.7444,"resultado":null}
+{"id":65,"ticket_id":41,"pronostico_id":2133,"partido_id":560730,"mercado":"1X2","seleccion":"local","linea":0.0,"prob":0.727,"base":0.4056,"resultado":null}
+{"id":66,"ticket_id":41,"pronostico_id":2044,"partido_id":560724,"mercado":"DC","seleccion":"1X","linea":0.0,"prob":0.8586,"base":0.7,"resultado":null}

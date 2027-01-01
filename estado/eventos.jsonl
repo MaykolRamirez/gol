@@ -100,3 +100,9 @@
 {"id":100,"fecha":"2026-12-31T16:23:26Z","tipo":"ticket_resuelto","detalle":"Ticket #32 (seguro) acertado: Aston Villa FC 2-5 Liverpool FC, Coventry City FC 1-3 Brentford FC"}
 {"id":101,"fecha":"2026-12-31T16:23:26Z","tipo":"ticket_resuelto","detalle":"Ticket #34 (disciplina) acertado: Aston Villa FC 2-5 Liverpool FC, Coventry City FC 1-3 Brentford FC"}
 {"id":102,"fecha":"2026-12-31T22:39:06Z","tipo":"ticket_creado","detalle":"Ticket #35 (Seguro): 1 jugada, probabilidad 86%"}
+{"id":103,"fecha":"2027-01-01T12:45:09Z","tipo":"ticket_creado","detalle":"Ticket #36 (Seguro): 2 jugadas, probabilidad 72%"}
+{"id":104,"fecha":"2027-01-01T12:45:09Z","tipo":"ticket_creado","detalle":"Ticket #37 (Solo goles): 1 jugada, probabilidad 81%"}
+{"id":105,"fecha":"2027-01-01T12:45:09Z","tipo":"ticket_creado","detalle":"Ticket #38 (Solo resultado): 2 jugadas, probabilidad 76%"}
+{"id":106,"fecha":"2027-01-01T12:45:09Z","tipo":"ticket_creado","detalle":"Ticket #39 (Córners y tiros): 1 jugada, probabilidad 85%"}
+{"id":107,"fecha":"2027-01-01T12:45:09Z","tipo":"ticket_creado","detalle":"Ticket #40 (Faltas y tarjetas): 1 jugada, probabilidad 81%"}
+{"id":108,"fecha":"2027-01-01T12:45:09Z","tipo":"ticket_creado","detalle":"Ticket #41 (Lo que nadie imagina): 2 jugadas, probabilidad 62%"}
