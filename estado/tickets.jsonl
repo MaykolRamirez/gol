@@ -39,3 +39,9 @@
 {"id":39,"estrategia":"estadisticas","dia":"2027-01-01","prob":0.8481,"estado":"abierto","version_filtros":5,"creado_en":"2027-01-01T12:45:09Z","resuelto_en":null,"anulado_motivo":null}
 {"id":40,"estrategia":"disciplina","dia":"2027-01-01","prob":0.8053,"estado":"abierto","version_filtros":5,"creado_en":"2027-01-01T12:45:09Z","resuelto_en":null,"anulado_motivo":null}
 {"id":41,"estrategia":"sorpresa","dia":"2027-01-01","prob":0.6242,"estado":"abierto","version_filtros":5,"creado_en":"2027-01-01T12:45:09Z","resuelto_en":null,"anulado_motivo":null}
+{"id":42,"estrategia":"seguro","dia":"2027-01-02","prob":0.6532,"estado":"abierto","version_filtros":5,"creado_en":"2027-01-02T09:03:56Z","resuelto_en":null,"anulado_motivo":null}
+{"id":43,"estrategia":"goles","dia":"2027-01-02","prob":0.6824,"estado":"abierto","version_filtros":5,"creado_en":"2027-01-02T09:03:56Z","resuelto_en":null,"anulado_motivo":null}
+{"id":44,"estrategia":"resultado","dia":"2027-01-02","prob":0.7174,"estado":"abierto","version_filtros":5,"creado_en":"2027-01-02T09:03:56Z","resuelto_en":null,"anulado_motivo":null}
+{"id":45,"estrategia":"estadisticas","dia":"2027-01-02","prob":0.692,"estado":"abierto","version_filtros":5,"creado_en":"2027-01-02T09:03:56Z","resuelto_en":null,"anulado_motivo":null}
+{"id":46,"estrategia":"disciplina","dia":"2027-01-02","prob":0.6801,"estado":"abierto","version_filtros":5,"creado_en":"2027-01-02T09:03:56Z","resuelto_en":null,"anulado_motivo":null}
+{"id":47,"estrategia":"sorpresa","dia":"2027-01-02","prob":0.5654,"estado":"abierto","version_filtros":5,"creado_en":"2027-01-02T09:03:56Z","resuelto_en":null,"anulado_motivo":null}
