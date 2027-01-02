@@ -113,3 +113,8 @@
 {"id":113,"fecha":"2027-01-02T09:03:56Z","tipo":"ticket_creado","detalle":"Ticket #45 (Córners y tiros): 3 jugadas, probabilidad 69%"}
 {"id":114,"fecha":"2027-01-02T09:03:56Z","tipo":"ticket_creado","detalle":"Ticket #46 (Faltas y tarjetas): 3 jugadas, probabilidad 68%"}
 {"id":115,"fecha":"2027-01-02T09:03:56Z","tipo":"ticket_creado","detalle":"Ticket #47 (Lo que nadie imagina): 2 jugadas, probabilidad 57%"}
+{"id":116,"fecha":"2027-01-02T16:14:58Z","tipo":"ticket_resuelto","detalle":"Ticket #36 (seguro) acertado: Brighton & Hove Albion FC 4-2 Manchester United FC, Cagliari Calcio 2-1 Genoa CFC"}
+{"id":117,"fecha":"2027-01-02T16:14:58Z","tipo":"ticket_resuelto","detalle":"Ticket #37 (goles) acertado: Cagliari Calcio 2-1 Genoa CFC"}
+{"id":118,"fecha":"2027-01-02T16:14:58Z","tipo":"ticket_resuelto","detalle":"Ticket #38 (resultado) acertado: Brighton & Hove Albion FC 4-2 Manchester United FC, Leeds United FC 3-1 Everton FC"}
+{"id":119,"fecha":"2027-01-02T16:14:58Z","tipo":"ticket_resuelto","detalle":"Ticket #41 (sorpresa) acertado: Brighton & Hove Albion FC 4-2 Manchester United FC, Leeds United FC 3-1 Everton FC"}
+{"id":120,"fecha":"2027-01-02T16:14:58Z","tipo":"ticket_resuelto","detalle":"Ticket #47 (sorpresa) fallado: Arsenal FC 0-0 Ipswich Town FC, ACF Fiorentina 5-2 SS Lazio"}
